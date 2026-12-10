@@ -211,8 +211,8 @@ Deno.serve(async (req) => {
     // --------------------------------------------------------
     if (cuerpo.tipo === 'prueba') {
       return responder(await enviar(admin, [user.id], {
-        titulo: 'Notificación de prueba',
-        cuerpo: 'Si ves esto, las notificaciones de Cronogramas funcionan en este dispositivo.',
+        titulo: '¡Listo! Cronogramas ya te avisa',
+        cuerpo: 'Te vamos a avisar acá cuando te cambien un turno y cuando haya novedades de un pedido de intercambio.',
         link: '/',
         tag: `prueba-${Date.now()}`,
       }));
