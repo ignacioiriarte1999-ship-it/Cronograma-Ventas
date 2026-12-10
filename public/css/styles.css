@@ -616,9 +616,6 @@ hr { border: none; border-top: 1px solid var(--border); margin: 14px 0; }
 @media (max-width: 600px) {
   header.appbar { padding: 10px 12px; gap: 10px; }
   header .userbox .u { display: none; }
-  .mio-turno-row { grid-template-columns: 1fr 80px; }
-  .mio-turno-row .horario { display: none; }
-  .user-row { grid-template-columns: 1fr 70px; }
 }
 
 /* Alta de usuarios ------------------------------------------ */
@@ -712,6 +709,18 @@ select.txt option { background: var(--surface); }
 .mio-turno-row .pedir:hover { border-color: var(--accent); color: var(--text); }
 .mio-turno-row.con-accion { grid-template-columns: 1fr 90px 80px 110px; }
 .mio-turno-row .estado-pedido { font-size: 10px; color: var(--warn); white-space: nowrap; }
+
+/* El horario es justo lo que el vendedor abre la app para mirar, así que en el
+   celular no se esconde. La fila se reacomoda en dos filas de dos: el día con
+   su horario debajo, y al lado el turno con el botón de pedir cambio. Va acá
+   abajo y no en el bloque de arriba porque tiene que pisar a .con-accion. */
+@media (max-width: 600px) {
+  .mio-turno-row,
+  .mio-turno-row.con-accion {
+    grid-template-columns: 1fr auto;
+    row-gap: 2px;
+  }
+}
 
 .pedido {
   background: var(--bg);
@@ -948,8 +957,13 @@ table.grid td.cell:not(.ro):hover .pill { border-color: rgba(29, 78, 216, 0.35);
 .user-row.editando select.txt { width: 100%; }
 
 @media (max-width: 600px) {
-  .user-row { grid-template-columns: 1fr auto; }
-  .user-row > div:nth-child(2), .user-row > div:nth-child(3) { display: none; }
+  /* El punto de venta y el estado de la contraseña se apilan bajo el nombre en
+     vez de desaparecer: son los dos datos por los que se abre esta lista. */
+  .user-row:not(.editando) { grid-template-columns: auto 1fr; row-gap: 4px; }
+  .user-row:not(.editando) > div:nth-child(1) { grid-column: 1 / -1; }
+  .user-row:not(.editando) > div:nth-child(2) { grid-column: 1; }
+  .user-row:not(.editando) > div:nth-child(3) { grid-column: 2; }
+  .user-row:not(.editando) .user-acciones { grid-column: 1 / -1; flex-wrap: wrap; }
   .user-acciones { justify-content: flex-start; }
 }
 
