@@ -23,6 +23,7 @@ import {
   ETIQUETA_ENTIDAD, ENTIDADES_POSIBLES, ACCIONES_POSIBLES,
 } from './auditoria.js';
 import { temaElegido, elegirTema, iniciarTema, registrarServiceWorker } from './tema.js';
+import { vigilarVersion } from './version.js';
 import {
   estadoPush, activar as activarPush, desactivar as desactivarPush, probar as probarPush,
 } from './push.js';
@@ -1404,6 +1405,7 @@ document.querySelectorAll('.modal-backdrop').forEach((bd) => {
 vigilarConexion();
 iniciarTema();
 registrarServiceWorker();
+vigilarVersion();
 
 if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
   console.info('Contraseñas iniciales del padrón:',
