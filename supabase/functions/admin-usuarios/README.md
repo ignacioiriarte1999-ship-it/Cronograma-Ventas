@@ -36,3 +36,11 @@ activo.
 Cada llamada verifica por su cuenta que quien la hace sea un administrador
 activo. No alcanza con que la app sólo le muestre los botones al admin:
 cualquiera puede llamar a la URL con su propio token.
+
+Vale tanto `admin` como `superadmin`, igual que `es_admin()` en la base: son
+tres lugares que definen lo mismo y tienen que decir lo mismo. Si se agrega
+otro rol con permisos de edición, hay que tocar los tres.
+
+Sobre la cuenta de un superadmin sólo puede operar otro superadmin: resetearle
+la contraseña es entrar a su cuenta, y eso le daría a un admin común el
+historial de cambios que la RLS le niega.

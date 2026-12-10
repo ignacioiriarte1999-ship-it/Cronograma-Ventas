@@ -23,9 +23,17 @@ const CLAVE_SERVICIO = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 // El navegador pide permiso antes del POST. Ajustar a tu dominio si querés
 // cerrarlo más: con '*' cualquier página puede llamar, pero sin un token de
 // admin no consigue nada.
+// supabase-js no manda sólo authorization y content-type: agrega apikey y
+// x-client-info, y entre versiones puede sumar otras. Si el preflight no las
+// permite, pasa algo que engaña: el OPTIONS responde 200 y el navegador corta
+// el POST antes de enviarlo. En los logs se ven OPTIONS sueltos sin ningún
+// POST detrás, y la app recibe un error de red sin cuerpo, indistinguible de
+// "la función no está desplegada".
+const CABECERAS = 'authorization, apikey, content-type, x-client-info';
+
 const CORS = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, content-type',
+  'Access-Control-Allow-Headers': CABECERAS,
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
 
@@ -46,7 +54,17 @@ function passTemporal() {
 }
 
 Deno.serve(async (req) => {
-  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
+  // Devolver lo que el navegador pidió, en vez de una lista fija, evita que
+  // esto se vuelva a romper si el cliente suma una cabecera.
+  if (req.method === 'OPTIONS') {
+    return new Response('ok', {
+      headers: {
+        ...CORS,
+        'Access-Control-Allow-Headers':
+          req.headers.get('Access-Control-Request-Headers') || CABECERAS,
+      },
+    });
+  }
   if (req.method !== 'POST') return responder({ error: 'Método no permitido.' }, 405);
 
   const autorizacion = req.headers.get('Authorization') || '';
@@ -66,7 +84,12 @@ Deno.serve(async (req) => {
   const { data: perfil } = await comoUsuario
     .from('perfiles').select('rol, activo').eq('id', quienLlama).maybeSingle();
 
-  if (!perfil || perfil.rol !== 'admin' || perfil.activo !== true) {
+  // Un superadmin es también admin, igual que en es_admin() de la base y en
+  // esAdmin() del navegador. Cuando se agregó ese rol esta función quedó sin
+  // actualizar, así que la cuenta con más permisos era la única que no podía
+  // resetear una contraseña: pedía ser admin y recibía un 403.
+  const ROLES_ADMIN = ['admin', 'superadmin'];
+  if (!perfil || !ROLES_ADMIN.includes(perfil.rol) || perfil.activo !== true) {
     return responder({ error: 'Hace falta ser administrador activo.' }, 403);
   }
 
@@ -80,6 +103,19 @@ Deno.serve(async (req) => {
   if (!uid) return responder({ error: 'Falta el usuario.' }, 400);
 
   const admin = createClient(URL_PROYECTO, CLAVE_SERVICIO, { auth: { persistSession: false } });
+
+  // Resetear la contraseña de un superadmin es quedarse con su cuenta, y
+  // eliminarla es sacarle a la base su único lector del historial. Un admin
+  // común no puede hacer ninguna de las dos, por la misma razón por la que el
+  // trigger de la base no lo deja otorgarse el rol: sería ascenderse solo.
+  const { data: objetivo } = await admin
+    .from('perfiles').select('rol').eq('id', uid).maybeSingle();
+  if (objetivo?.rol === 'superadmin' && perfil.rol !== 'superadmin') {
+    return responder(
+      { error: 'Sólo un superadministrador puede tocar la cuenta de otro superadministrador.' },
+      403,
+    );
+  }
 
   if (accion === 'reset') {
     const pass = passTemporal();

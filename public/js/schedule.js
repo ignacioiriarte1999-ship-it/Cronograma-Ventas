@@ -7,6 +7,7 @@
 // el semestre entero, así que dos admins editando a la vez ya no se pisan.
 
 import { sb, traducirDb } from './db.js';
+import { avisar } from './push.js';
 import { esAdmin, getSession } from './auth.js';
 import { esqueletoSemestre, rangoDeFechas, domingoDe, feriadosDelRango } from './periodo.js';
 import { toISO, fromISO, addDays, hoyISO, DIAS_LARGOS } from './utils.js';
@@ -336,8 +337,19 @@ export function crearModulo(config) {
       return { upserts, borrados };
     },
 
-    /** Aplica una tanda de cambios en memoria y en la base. */
-    async aplicarCambios(cambios) {
+    /**
+     * Aplica una tanda de cambios en memoria y en la base.
+     *
+     * `notificar: false` lo usa el intercambio aprobado, que manda su propio
+     * aviso: si no, al vendedor le sonarían tres notificaciones por el mismo
+     * movimiento (el turno que deja, el que toma, y la aprobación).
+     */
+    async aplicarCambios(cambios, { notificar = true } = {}) {
+      // Quién estaba antes en cada casillero. Hace falta para avisarle que ya
+      // no trabaja ese turno, y se pierde apenas se aplica el cambio en
+      // memoria, en el for de acá abajo.
+      const previos = cambios.map(({ iso, turno }) => this.cronograma[iso]?.[turno] ?? null);
+
       for (const { iso, turno, vendedor } of cambios) {
         if (this.cronograma[iso]) this.cronograma[iso][turno] = vendedor;
       }
@@ -355,7 +367,30 @@ export function crearModulo(config) {
           .match({ punto_venta: this.id, fecha: iso, turno });
         if (error) { avisarError('No se pudo vaciar el turno.', error); return false; }
       }
+
+      if (notificar) this._avisarCambios(cambios, previos);
       return true;
+    },
+
+    /**
+     * Le avisa al que entra y al que sale. Se llama recién con todo guardado:
+     * primero la base, después el teléfono. Al revés, un error de guardado
+     * dejaría a alguien avisado de un turno que no existe.
+     */
+    _avisarCambios(cambios, previos) {
+      const id = (n) => this._idPorNombre.get(n);
+      const avisos = [];
+      cambios.forEach(({ iso, turno, vendedor }, i) => {
+        const previo = previos[i];
+        if (previo === vendedor) return;
+        if (previo && id(previo)) {
+          avisos.push({ vendedorId: id(previo), fecha: iso, turno, accion: 'quitado' });
+        }
+        if (vendedor && id(vendedor)) {
+          avisos.push({ vendedorId: id(vendedor), fecha: iso, turno, accion: 'asignado' });
+        }
+      });
+      if (avisos.length) avisar({ tipo: 'turno', cambios: avisos });
     },
 
     /**
@@ -410,8 +445,15 @@ export function crearModulo(config) {
         .upsert({ punto_venta: this.id, fecha: iso, motivo, medio_dia: medioDia },
           { onConflict: 'punto_venta,fecha' });
       if (error) { avisarError('No se pudo guardar el feriado.', error); return; }
-      // El día queda cerrado: se liberan los turnos que tuviera.
-      await sb.from('turnos').delete().match({ punto_venta: this.id, fecha: iso });
+
+      // Se liberan los turnos que el día tuviera. Un feriado cierra la jornada
+      // entera; un medio día sólo la tarde, así que borrar los dos le sacaría
+      // la mañana a alguien que sí la trabaja.
+      const baja = sb.from('turnos').delete().match(medioDia
+        ? { punto_venta: this.id, fecha: iso, turno: 'tarde' }
+        : { punto_venta: this.id, fecha: iso });
+      const { error: errTurnos } = await baja;
+      if (errTurnos) avisarError('No se pudieron liberar los turnos del día.', errTurnos);
     },
 
     async quitarFeriado(iso) {

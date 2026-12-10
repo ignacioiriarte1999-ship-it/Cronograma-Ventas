@@ -66,13 +66,9 @@ export function iniciarTema() {
     .addEventListener?.('change', () => { if (temaElegido() === 'sistema') pintarBarra(); });
 }
 
-/**
- * Deja la app instalable. Sólo fuera de la demo: el service worker se
- * registra en la raíz y desde /demo/ no tendría alcance, y además una
- * demostración no gana nada funcionando sin conexión.
- */
-export function registrarServiceWorker(demo) {
-  if (demo || !('serviceWorker' in navigator)) return;
+/** Deja la app instalable. */
+export function registrarServiceWorker() {
+  if (!('serviceWorker' in navigator)) return;
   const seguro = location.protocol === 'https:' || location.hostname === 'localhost';
   if (!seguro) return;
   navigator.serviceWorker.register('/sw.js')

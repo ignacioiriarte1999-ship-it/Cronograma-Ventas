@@ -2,9 +2,7 @@
    TOKENS
    ============================================================ */
 :root {
-  /* Paleta corporativa clara: la misma que se usaba sólo en la demo.
-     Un solo tema para toda la app, sin distinción visual entre el
-     producto real y la demostración. */
+  /* Paleta corporativa clara: un solo tema para toda la app. */
   --bg: #eef1f6;
   --surface: #ffffff;
   --card: #f3f6fa;
@@ -618,9 +616,6 @@ hr { border: none; border-top: 1px solid var(--border); margin: 14px 0; }
 @media (max-width: 600px) {
   header.appbar { padding: 10px 12px; gap: 10px; }
   header .userbox .u { display: none; }
-  .mio-turno-row { grid-template-columns: 1fr 80px; }
-  .mio-turno-row .horario { display: none; }
-  .user-row { grid-template-columns: 1fr 70px; }
 }
 
 /* Alta de usuarios ------------------------------------------ */
@@ -715,6 +710,18 @@ select.txt option { background: var(--surface); }
 .mio-turno-row.con-accion { grid-template-columns: 1fr 90px 80px 110px; }
 .mio-turno-row .estado-pedido { font-size: 10px; color: var(--warn); white-space: nowrap; }
 
+/* El horario es justo lo que el vendedor abre la app para mirar, así que en el
+   celular no se esconde. La fila se reacomoda en dos filas de dos: el día con
+   su horario debajo, y al lado el turno con el botón de pedir cambio. Va acá
+   abajo y no en el bloque de arriba porque tiene que pisar a .con-accion. */
+@media (max-width: 600px) {
+  .mio-turno-row,
+  .mio-turno-row.con-accion {
+    grid-template-columns: 1fr auto;
+    row-gap: 2px;
+  }
+}
+
 .pedido {
   background: var(--bg);
   border: 1px solid var(--border);
@@ -767,56 +774,13 @@ textarea.txt {
 }
 textarea.txt:focus { outline: none; border-color: var(--accent); }
 
-/* Modo demo -------------------------------------------------- */
-.demo-chip { display: none; }
-body.es-demo .demo-chip {
-  display: inline-block;
-  background: var(--accent2);
-  color: #1a0d16;
-  font-size: 9px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  padding: 2px 6px;
-  border-radius: 3px;
-}
-#demo-accesos {
-  margin-top: 18px;
-  padding-top: 16px;
-  border-top: 1px solid var(--border);
-}
-.demo-titulo {
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--muted);
-  margin-bottom: 8px;
-}
-.demo-btn {
-  display: block;
-  width: 100%;
-  margin-bottom: 6px;
-  background: var(--card);
-  border: 1px solid var(--border);
-  color: var(--text);
-  padding: 9px 12px;
-  border-radius: 5px;
-  cursor: pointer;
-  font-size: 12px;
-  font-weight: 600;
-  font-family: inherit;
-  text-align: left;
-}
-.demo-btn:hover { border-color: var(--accent); }
-.demo-nota { color: var(--muted); font-size: 10px; line-height: 1.5; margin-top: 8px; }
-
 
 /* ============================================================
-   TEMA CORPORATIVO — reglas que antes vivían en demo.css
+   TEMA CORPORATIVO
    ============================================================
-   La demo y la app real comparten el mismo diseño: no hay motivo para que
-   un cliente vea un producto y un prospecto vea otro. Estas reglas repintan
-   los pocos componentes que tenían un color escrito a mano en vez de un
-   token (gradientes, rgba() calculados sobre el morado/rosa original).
+   Repinta los pocos componentes que tenían un color escrito a mano en vez de
+   un token: gradientes y rgba() calculados sobre el morado y rosa de la
+   paleta original.
    ============================================================ */
 body { -webkit-font-smoothing: antialiased; }
 
@@ -891,14 +855,6 @@ input.txt:focus, select.txt:focus, textarea.txt:focus {
 
 .modal-backdrop { background: rgba(16, 24, 40, 0.45); }
 
-/* Pantalla de acceso ------------------------------------------ */
-.demo-btn:hover { border-color: var(--accent); background: #e9effc; }
-body.es-demo .demo-chip {
-  background: #e4ecfd;
-  color: var(--accent);
-  border: 1px solid #c3d4fa;
-}
-
 /* .regla-txt del historial es texto corrido, no una etiqueta: se anula
    el fondo de chip que le llega por venir agrupado con .fix-item .regla. */
 .historial-item .regla-txt { background: none; }
@@ -932,7 +888,7 @@ header .brand { display: flex; align-items: center; letter-spacing: -0.01em; }
 .btn-primary, .btn-secondary, .btn-ai,
 input.txt, select.txt, textarea.txt,
 header nav.tabs button, header .userbox button,
-.demo-btn, .mio-turno-row .pedir {
+.mio-turno-row .pedir {
   transition: background-color .15s ease, border-color .15s ease,
     box-shadow .15s ease, color .15s ease;
 }
@@ -1001,8 +957,13 @@ table.grid td.cell:not(.ro):hover .pill { border-color: rgba(29, 78, 216, 0.35);
 .user-row.editando select.txt { width: 100%; }
 
 @media (max-width: 600px) {
-  .user-row { grid-template-columns: 1fr auto; }
-  .user-row > div:nth-child(2), .user-row > div:nth-child(3) { display: none; }
+  /* El punto de venta y el estado de la contraseña se apilan bajo el nombre en
+     vez de desaparecer: son los dos datos por los que se abre esta lista. */
+  .user-row:not(.editando) { grid-template-columns: auto 1fr; row-gap: 4px; }
+  .user-row:not(.editando) > div:nth-child(1) { grid-column: 1 / -1; }
+  .user-row:not(.editando) > div:nth-child(2) { grid-column: 1; }
+  .user-row:not(.editando) > div:nth-child(3) { grid-column: 2; }
+  .user-row:not(.editando) .user-acciones { grid-column: 1 / -1; flex-wrap: wrap; }
   .user-acciones { justify-content: flex-start; }
 }
 

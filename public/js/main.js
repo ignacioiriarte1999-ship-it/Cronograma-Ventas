@@ -9,8 +9,7 @@ import {
 } from './auth.js';
 import { MIN_PASS, passInicial, PADRON } from './config.js';
 import { esc, fromISO, formatShort, formatLargo, hoyISO } from './utils.js';
-import { nom, local, texto } from './alias.js';
-import { DEMO } from './db.js';
+import { nom, texto } from './alias.js';
 import { getModulo, listaModulos } from './modules.js';
 import {
   HORIZONTE_MINIMO_DIAS, objetivoDeCobertura, diasRestantes, bajaVendedor, renombrarVendedor,
@@ -24,6 +23,9 @@ import {
   ETIQUETA_ENTIDAD, ENTIDADES_POSIBLES, ACCIONES_POSIBLES,
 } from './auditoria.js';
 import { temaElegido, elegirTema, iniciarTema, registrarServiceWorker } from './tema.js';
+import {
+  estadoPush, activar as activarPush, desactivar as desactivarPush, probar as probarPush,
+} from './push.js';
 import {
   renderCronograma, renderMiHorario, elegirPeriodo, elegirVendedor, setPedidosPropios, irAHoy,
   elegirVista, moverSemana,
@@ -40,30 +42,6 @@ import {
 const $ = (id) => document.getElementById(id);
 let tabActual = null;
 let cargado = false;
-
-// ------------------------------------------------------------
-//  MODO DEMO
-// ------------------------------------------------------------
-// La siembra va antes de resolver la sesión: si no, la app consultaría tablas
-// todavía vacías. El import es dinámico para no cargar el módulo en producción.
-if (DEMO) {
-  const { sembrarDemo, USUARIOS_DEMO } = await import('./demo.js');
-  await sembrarDemo();
-  document.body.classList.add('es-demo');
-  $('demo-accesos').innerHTML = '<div class="demo-titulo">Demostración — elegí con qué perfil entrar</div>'
-    + USUARIOS_DEMO.map((u) => `<button class="demo-btn" data-accion="demo-entrar"
-        data-usuario="${u.usuario}" data-pass="${u.pass}">${esc(u.etiqueta)}</button>`).join('')
-    + '<div class="demo-nota">Datos de ejemplo. Podés editar lo que quieras: nada se guarda '
-    + 'y al recargar la página vuelve al estado inicial.</div>';
-  $('demo-accesos').style.display = 'block';
-  // Con optional chaining porque el HTML de /demo/ ya viene sin la marca del
-  // cliente ni la ayuda con apellidos: esto sólo hace falta cuando se entra
-  // por ?demo=1 sobre el index de producción.
-  const sub = document.querySelector('#login-screen .sub');
-  if (sub) sub.textContent = 'Gestión de turnos por sucursal';
-  document.querySelector('#login-screen .login-hint')?.remove();
-  document.title = 'Cronogramas — demostración';
-}
 
 // ------------------------------------------------------------
 //  SESIÓN
@@ -125,18 +103,18 @@ async function iniciarApp(sess) {
   armarTabs(sess);
   for (const mod of listaModulos()) {
     mod.onCambio = alCambiarModulo;
-    avisoEnPanel(mod, `Cargando ${esc(local(mod.id, mod.nombre))}…`);
+    avisoEnPanel(mod, `Cargando ${esc(mod.nombre)}…`);
 
     let ok = false;
     try {
       ok = await mod.cargar();
     } catch (e) {
       console.error(`Cargando ${mod.id}:`, e);
-      avisoEnPanel(mod, `No se pudo cargar ${esc(local(mod.id, mod.nombre))}.`, e.message);
+      avisoEnPanel(mod, `No se pudo cargar ${esc(mod.nombre)}.`, e.message);
       continue;
     }
     if (!ok) {
-      avisoEnPanel(mod, `No se pudo cargar ${esc(local(mod.id, mod.nombre))}.`,
+      avisoEnPanel(mod, `No se pudo cargar ${esc(mod.nombre)}.`,
         'Revisá la consola del navegador para ver el detalle.');
       continue;
     }
@@ -147,7 +125,7 @@ async function iniciarApp(sess) {
         console.info(`Sembrando el cronograma inicial de ${mod.nombre}…`);
         await mod.regenerar();
       } else {
-        avisoEnPanel(mod, `${esc(local(mod.id, mod.nombre))} todavía no tiene turnos cargados.`,
+        avisoEnPanel(mod, `${esc(mod.nombre)} todavía no tiene turnos cargados.`,
           'Pedile al administrador que los genere.');
         continue;
       }
@@ -180,7 +158,7 @@ async function revisarHorizonte() {
 
     console.info(`${mod.nombre}: quedan ${restan} días de cronograma, extendiendo hasta ${objetivo}…`);
     const r = await mod.extenderHasta(objetivo);
-    if (r.ok) hechos.push({ nombre: local(mod.id, mod.nombre), restan, ...r });
+    if (r.ok) hechos.push({ nombre: mod.nombre, restan, ...r });
     else console.warn(`No se extendió ${mod.nombre}: ${r.motivo}`);
   }
 
@@ -213,7 +191,7 @@ async function hacerExtender(btn) {
   const hechos = [];
   for (const mod of listaModulos()) {
     const r = await mod.extenderHasta(objetivo);
-    if (r.ok) hechos.push({ nombre: local(mod.id, mod.nombre), ...r });
+    if (r.ok) hechos.push({ nombre: mod.nombre, ...r });
     else console.info(`${mod.nombre}: ${r.motivo}`);
   }
   btn.disabled = false;
@@ -427,7 +405,7 @@ function htmlPedido(p) {
     <div>
       <span class="quien">${esc(nom(p.pide.nombre))}</span> quiere cambiar con
       <span class="quien">${esc(nom(p.recibe.nombre))}</span>
-      <span class="muted small">· ${esc(local(p.puntoVenta, mod?.nombre || p.puntoVenta))}
+      <span class="muted small">· ${esc(mod?.nombre || p.puntoVenta)}
       · ${new Date(p.creado).toLocaleDateString('es-AR')}</span>
     </div>
     <div class="trueque">
@@ -574,14 +552,14 @@ function alCambiarModulo(mod) {
 }
 
 function armarTabs(sess) {
-  const todos = listaModulos().map((m) => ({ id: m.id, label: local(m.id, m.nombre) }));
+  const todos = listaModulos().map((m) => ({ id: m.id, label: m.nombre }));
   const propio = getModulo(sess.puntoVenta);
   let tabs;
   let inicial;
 
   if (propio) {
     // Vendedor: su punto de venta y sus propios turnos.
-    tabs = [{ id: propio.id, label: local(propio.id, propio.nombre) }, { id: 'mio', label: 'Mi horario' }];
+    tabs = [{ id: propio.id, label: propio.nombre }, { id: 'mio', label: 'Mi horario' }];
     inicial = 'mio';
   } else {
     // Admin o lector sin vendedor asociado: ve todo y puede consultar el
@@ -637,6 +615,71 @@ async function hacerCambioObligatorio() {
 // ------------------------------------------------------------
 //  CONFIGURACIÓN
 // ------------------------------------------------------------
+/**
+ * La sección de notificaciones se pinta aparte del resto de Configuración
+ * porque averiguar el estado implica preguntarle al service worker, y eso es
+ * asincrónico: el modal ya tiene que estar abierto.
+ */
+async function pintarPush() {
+  const caja = $('cfg-push');
+  if (!caja) return;
+
+  let estado;
+  try { estado = await estadoPush(); } catch (e) { estado = 'sin_soporte'; }
+
+  const PLANOS = {
+    sin_config: 'El envío de notificaciones todavía no está configurado.',
+    sin_soporte: 'Este navegador no puede mostrar notificaciones. En el celular usá Chrome (Android) o Safari (iPhone).',
+    bloqueadas: 'Están bloqueadas para esta app. Para recibirlas, permitilas en los ajustes del navegador o del teléfono (Ajustes → Notificaciones) y volvé a esta pantalla.',
+  };
+  if (PLANOS[estado]) { caja.textContent = PLANOS[estado]; return; }
+
+  if (estado === 'ios_instalar') {
+    caja.innerHTML = `En iPhone las notificaciones funcionan sólo con la app agregada a la
+      pantalla de inicio:
+      <ol class="mt-4 mb-4">
+        <li>Abrí esta página en <b>Safari</b>.</li>
+        <li>Tocá <b>Compartir</b> (el cuadrado con la flecha) y elegí <b>Agregar a inicio</b>.</li>
+        <li>Abrí Cronogramas desde el ícono nuevo y volvé a esta pantalla.</li>
+      </ol>
+      Hace falta iOS 16.4 o posterior.`;
+    return;
+  }
+
+  if (estado === 'inactivas') {
+    caja.innerHTML = `<div class="mb-8">Te avisa cuando te cambian un turno o se resuelve un
+      pedido de intercambio, aunque tengas la app cerrada. El teléfono te va a pedir permiso.</div>
+      <button class="btn-primary" data-accion="push-activar">Activar en este dispositivo</button>
+      <div id="push-msg" class="form-msg"></div>`;
+    return;
+  }
+
+  caja.innerHTML = `<div class="mb-8">Activas en este dispositivo. Para recibirlas también en
+    otro, entrá desde ahí y activalas ahí.</div>
+    <button class="btn-secondary" data-accion="push-probar">Enviar una prueba</button>
+    <button class="btn-secondary" data-accion="push-desactivar">Desactivar acá</button>
+    <div id="push-msg" class="form-msg"></div>`;
+}
+
+/** Los tres botones de notificaciones comparten espera, mensaje y repintado. */
+async function hacerPush(el, tarea, exito, repintar) {
+  const msg = $('push-msg');
+  el.disabled = true;
+  if (msg) { msg.className = 'form-msg'; msg.textContent = 'Un momento…'; }
+  let r;
+  try {
+    r = await tarea();
+  } catch (e) {
+    r = { ok: false, error: e.message };
+  }
+  el.disabled = false;
+  if (msg) {
+    msg.className = `form-msg ${r.ok ? 'ok' : 'err'}`;
+    msg.textContent = r.ok ? exito : r.error;
+  }
+  if (repintar && r.ok) setTimeout(pintarPush, 1200);
+}
+
 function abrirConfig() {
   if (!getSession()) return;
 
@@ -648,6 +691,9 @@ function abrirConfig() {
     </div>
     <div class="muted small mt-4 mb-8">Con <b>Sistema</b> sigue lo que tengas configurado en
       el teléfono o la computadora.</div>
+
+    <hr><div class="stat-heading">Notificaciones</div>
+    <div id="cfg-push" class="muted small">Revisando…</div>
 
     <hr><div class="stat-heading">Cambiar mi contraseña</div>
     <input class="txt mb-6" id="cfg-actual" type="password" placeholder="Contraseña actual" autocomplete="current-password" />
@@ -679,7 +725,7 @@ function abrirConfig() {
 
       <hr><div class="stat-heading">Cronograma</div>
       <div class="muted small mb-8">${listaModulos().map((m) =>
-        `${esc(local(m.id, m.nombre))}: hasta ${m.hasta || '—'} (${diasRestantes(m.hasta)} días)`).join(' · ')}</div>
+        `${esc(m.nombre)}: hasta ${m.hasta || '—'} (${diasRestantes(m.hasta)} días)`).join(' · ')}</div>
       <button class="btn-secondary" data-accion="extender">Extender hasta fin del año que viene</button>
       <div class="muted small mt-4">Continúa la rotación vigente sin tocar lo ya cargado.
       La app lo hace sola cuando quedan menos de ${HORIZONTE_MINIMO_DIAS} días.</div>
@@ -701,7 +747,7 @@ function abrirConfig() {
         <select class="txt" id="hi-usuario"><option value="">Cualquier usuario</option></select>
         <select class="txt" id="hi-pv">
           <option value="">Los dos puntos de venta</option>
-          ${listaModulos().map((m) => `<option value="${m.id}">${esc(local(m.id, m.nombre))}</option>`).join('')}
+          ${listaModulos().map((m) => `<option value="${m.id}">${esc(m.nombre)}</option>`).join('')}
         </select>
         <select class="txt" id="hi-entidad">
           <option value="">Cualquier cosa</option>
@@ -718,6 +764,7 @@ function abrirConfig() {
 
   $('config-body').innerHTML = html;
   $('modal-config').classList.add('open');
+  pintarPush();
   if (esSuperadmin()) cargarHistorial();
   if (esAdmin()) {
     cargarUsuarios();
@@ -788,7 +835,7 @@ async function cargarUsuarios() {
     const faltantes = faltantesDelPadron(usuarios);
 
     let html = '';
-    if (faltantes.length > 0 && !DEMO) {
+    if (faltantes.length > 0) {
       html += `<div class="info-box">Faltan dar de alta <b>${faltantes.length}</b> usuario(s):
         ${esc(faltantes.map((f) => f.user).join(', '))}</div>
         <button class="btn-primary mb-8" data-accion="crear-padron">Crear los ${faltantes.length} usuarios faltantes</button>`;
@@ -895,7 +942,7 @@ function cargarVendedores() {
       .map((t) => `<option value="${t}">${t}</option>`).join('');
 
     return `<div class="vend-bloque">
-      <div class="stat-heading">${esc(local(mod.id, mod.nombre))}</div>
+      <div class="stat-heading">${esc(mod.nombre)}</div>
       ${filas}
       <div class="muted small mt-8">Ausencias</div>
       ${ausencias}
@@ -1142,17 +1189,21 @@ document.addEventListener('click', (ev) => {
 
   switch (accion) {
     case 'login': hacerLogin(); break;
-    case 'demo-entrar':
-      $('li-user').value = el.dataset.usuario;
-      $('li-pass').value = el.dataset.pass;
-      hacerLogin();
-      break;
     case 'logout': logout(); break;
     case 'tab': cambiarTab(tab); break;
 
     case 'abrir-config': abrirConfig(); break;
     case 'cerrar-config': $('modal-config').classList.remove('open'); break;
     case 'cfg-pass': hacerCambioPassConfig(); break;
+    case 'push-activar':
+      hacerPush(el, activarPush, 'Listo: los avisos te van a llegar a este dispositivo.', true);
+      break;
+    case 'push-desactivar':
+      hacerPush(el, desactivarPush, 'Desactivadas en este dispositivo.', true);
+      break;
+    case 'push-probar':
+      hacerPush(el, probarPush, 'Enviada. Si no aparece, revisá los permisos del navegador.', false);
+      break;
     case 'crear-padron': hacerCrearPadron(el); break;
     case 'crear-usuario': hacerCrearUsuario(el); break;
     case 'extender': hacerExtender(el); break;
@@ -1254,7 +1305,7 @@ async function hacerActualizarFeriados(mod) {
 function mostrarPrevioFeriados(mod, nuevos, fuente, etiqueta) {
   feriadosPendientes = { mod, nuevos, fuente };
 
-  $('modal-ia-titulo').textContent = `Feriados de ${etiqueta} — ${local(mod.id, mod.nombre)}`;
+  $('modal-ia-titulo').textContent = `Feriados de ${etiqueta} — ${mod.nombre}`;
 
   const aviso = fuente === 'calculo'
     ? `<div class="warn-box">La consulta a ArgentinaDatos falló, así que esto sale del cálculo
@@ -1352,7 +1403,7 @@ document.querySelectorAll('.modal-backdrop').forEach((bd) => {
 
 vigilarConexion();
 iniciarTema();
-registrarServiceWorker(DEMO);
+registrarServiceWorker();
 
 if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
   console.info('Contraseñas iniciales del padrón:',

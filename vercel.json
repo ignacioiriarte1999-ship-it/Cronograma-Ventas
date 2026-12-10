@@ -28,37 +28,6 @@
           "value": "no-cache"
         }
       ]
-    },
-    {
-      "source": "/demo/(.*)",
-      "headers": [
-        {
-          "key": "X-Robots-Tag",
-          "value": "noindex"
-        }
-      ]
-    }
-  ],
-  "rewrites": [
-    {
-      "source": "/",
-      "has": [
-        {
-          "type": "host",
-          "value": ".*demo.*"
-        }
-      ],
-      "destination": "/demo/index.html"
-    },
-    {
-      "source": "/index.html",
-      "has": [
-        {
-          "type": "host",
-          "value": ".*demo.*"
-        }
-      ],
-      "destination": "/demo/index.html"
     }
   ]
 }
