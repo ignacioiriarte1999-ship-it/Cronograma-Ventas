@@ -2,7 +2,7 @@
 //  RENDERIZADO
 // ============================================================
 import { getSession, esAdmin } from './auth.js';
-import { nom, local, texto } from './alias.js';
+import { nom, texto } from './alias.js';
 import { aniosOfrecidos } from './feriados-api.js';
 import { getModulo, listaModulos } from './modules.js';
 import { INICIO_SEMESTRE, FIN_SEMESTRE } from './config.js';
@@ -310,7 +310,7 @@ function htmlSemanas(mod, semanas, editable, ctx) {
 
   let html = `<div class="cron-title">
     <div>
-      <h1>${esc(local(mod.id, mod.nombre))}</h1>
+      <h1>${esc(mod.nombre)}</h1>
       <div class="sub">${esc(texto(mod.subtitulo))}</div>
     </div>
     <div class="periodo-sel">
@@ -455,7 +455,7 @@ function objetivoMiHorario(sess) {
 
 function selectorVendedor(elegido) {
   const grupos = listaModulos().map((m) => `
-    <optgroup label="${esc(local(m.id, m.nombre))}">
+    <optgroup label="${esc(m.nombre)}">
       ${m.vendedores.map((v) => `
         <option value="${m.id}|${esc(v)}"${elegido === v ? ' selected' : ''}>${esc(nom(v))}</option>`).join('')}
     </optgroup>`).join('');
@@ -501,7 +501,7 @@ export function renderMiHorario() {
 
   let html = `<div class="mio-header">
     <h2>${propio ? `Hola, ${esc(nom(vendedor))}` : esc(nom(vendedor))}</h2>
-    <p>${propio ? 'Tu horario' : 'Horario'} en ${esc(local(mod.id, mod.nombre))} · ${mod.desde || INICIO_SEMESTRE} → ${mod.hasta || FIN_SEMESTRE}</p>
+    <p>${propio ? 'Tu horario' : 'Horario'} en ${esc(mod.nombre)} · ${mod.desde || INICIO_SEMESTRE} → ${mod.hasta || FIN_SEMESTRE}</p>
   </div>
   <div class="mio-body">${propio ? '' : selectorVendedor(vendedor)}`;
 

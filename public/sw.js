@@ -11,7 +11,7 @@
 // Como Supabase vive en otro origen, alcanza con no tocar nada que no sea del
 // propio sitio.
 
-const VERSION = 'cronogramas-v3';
+const VERSION = 'cronogramas-v4';
 
 // El armazón mínimo para que la app arranque. Las dependencias que vienen de
 // esm.sh quedan afuera a propósito: son de otro origen y cambian solas.
@@ -72,5 +72,53 @@ self.addEventListener('fetch', (ev) => {
       .catch(() => caches.match(req).then(
         (r) => r || (req.mode === 'navigate' ? caches.match('/index.html') : undefined),
       )),
+  );
+});
+
+// ============================================================
+//  NOTIFICACIONES
+// ============================================================
+// El contenido lo arma la Edge Function `notificar` (supabase/functions).
+// Claves de una letra porque el payload viaja cifrado y con límite de tamaño:
+//   t = título, b = texto, u = ruta a abrir, g = id del aviso.
+self.addEventListener('push', (ev) => {
+  let d = {};
+  try {
+    d = ev.data ? ev.data.json() : {};
+  } catch {
+    d = { t: ev.data ? ev.data.text() : '' };
+  }
+  ev.waitUntil(
+    self.registration.showNotification(d.t || 'Cronogramas', {
+      body: d.b || '',
+      icon: '/iconos/icono-192.png',
+      // El mismo aviso no se muestra dos veces: si al admin le llegan tres
+      // cambios del mismo pedido, el último reemplaza al anterior.
+      tag: d.g || undefined,
+      lang: 'es-AR',
+      data: {
+        url: typeof d.u === 'string' && d.u.startsWith('/') && !d.u.startsWith('//') ? d.u : '/',
+      },
+    }),
+  );
+});
+
+// Al tocarla: abre la app, reusando la ventana que ya esté abierta.
+self.addEventListener('notificationclick', (ev) => {
+  ev.notification.close();
+  const destino = new URL((ev.notification.data && ev.notification.data.url) || '/', self.location.origin);
+  if (destino.origin !== self.location.origin) return;
+  ev.waitUntil(
+    (async () => {
+      const ventanas = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      for (const v of ventanas) {
+        if (new URL(v.url).origin === self.location.origin && 'focus' in v) {
+          await v.focus();
+          if ('navigate' in v) await v.navigate(destino.href).catch(() => undefined);
+          return;
+        }
+      }
+      await self.clients.openWindow(destino.href);
+    })(),
   );
 });

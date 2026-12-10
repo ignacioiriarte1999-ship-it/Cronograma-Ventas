@@ -99,7 +99,7 @@ def main():
     print(f'✓ {DESTINO}/icono-192.png, icono-512.png y icono-512-maskable.png')
     print('✓ favicon actualizado en ' + HTML if poner_favicon_en_html()
           else '· el favicon del HTML ya estaba al día')
-    print('\nFalta: regenerar la demo y subir la versión del service worker.')
+    print('\nFalta: subir la versión del service worker en public/sw.js.')
     return 0
 
 

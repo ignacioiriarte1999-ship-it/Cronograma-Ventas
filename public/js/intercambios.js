@@ -7,6 +7,7 @@
 // a las semanas siguientes.
 
 import { sb, traducirDb } from './db.js';
+import { avisar } from './push.js';
 import { getSession, esAdmin } from './auth.js';
 import { getModulo } from './modules.js';
 import { fromISO, formatLargo, agruparPorSemanaDesde } from './utils.js';
@@ -87,7 +88,7 @@ export async function crearPedido({ puntoVenta, mio, suyo, vendedorSuyoId, motiv
   const vendedorMioId = mod?._idPorNombre.get(sess.vendedor);
   if (!vendedorMioId) throw new Error('No se pudo identificar tu ficha de vendedor.');
 
-  const { error } = await sb.from('intercambios').insert({
+  const { data: creado, error } = await sb.from('intercambios').insert({
     punto_venta: puntoVenta,
     solicitante: sess.uid,
     vendedor_pide: vendedorMioId,
@@ -97,13 +98,15 @@ export async function crearPedido({ puntoVenta, mio, suyo, vendedorSuyoId, motiv
     fecha_recibe: suyo.fecha,
     turno_recibe: suyo.turno,
     motivo: motivo || null,
-  });
+  }).select('id').single();
   if (error) {
     if (error.code === '23505') {
       throw new Error('Ya hay un pedido pendiente sobre alguno de esos dos turnos.');
     }
     throw new Error(traducirDb(error));
   }
+  // A los admins, que son quienes lo tienen que resolver.
+  if (creado?.id) avisar({ tipo: 'intercambio-nuevo', pedidoId: creado.id });
 }
 
 export async function cancelarPedido(id) {
@@ -167,10 +170,12 @@ export async function aprobarPedido(pedido, nota = null) {
   if (!mod) throw new Error('No se encontró el cronograma del pedido.');
 
   const { pide, recibe } = pedido;
+  // Sin aviso de turno: más abajo sale el de "te aprobaron el intercambio",
+  // que dice lo mismo y mejor.
   const ok = await mod.aplicarCambios([
     { iso: pide.fecha, turno: pide.turno, vendedor: recibe.nombre },
     { iso: recibe.fecha, turno: recibe.turno, vendedor: pide.nombre },
-  ]);
+  ], { notificar: false });
   if (!ok) throw new Error('No se pudieron aplicar los turnos.');
 
   await mod.registrarHistorial({
@@ -187,6 +192,7 @@ export async function aprobarPedido(pedido, nota = null) {
   const { error } = await sb.from('intercambios')
     .update({ estado: 'aprobado', nota_admin: nota }).eq('id', pedido.id);
   if (error) throw new Error(traducirDb(error));
+  avisar({ tipo: 'intercambio-resuelto', pedidoId: pedido.id });
 }
 
 export async function rechazarPedido(pedido, nota = null) {
@@ -194,4 +200,5 @@ export async function rechazarPedido(pedido, nota = null) {
   const { error } = await sb.from('intercambios')
     .update({ estado: 'rechazado', nota_admin: nota }).eq('id', pedido.id);
   if (error) throw new Error(traducirDb(error));
+  avisar({ tipo: 'intercambio-resuelto', pedidoId: pedido.id });
 }

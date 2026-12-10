@@ -11,6 +11,15 @@
 export const SUPABASE_URL = 'https://thgecpbmvjhtnfoosllz.supabase.co';
 export const SUPABASE_ANON_KEY = 'sb_publishable_7v-ndT65JyD3n0vh-4LBEw_IvLfyAOC';
 
+// Clave pública VAPID: identifica a esta app ante el servicio de
+// notificaciones del celular (Google, Apple, Mozilla). Es pública por diseño
+// —viaja en cada suscripción— y sin la privada, que vive sólo como secreto de
+// la Edge Function `notificar`, no sirve para mandar nada.
+//
+// Si alguna vez se regenera el par, hay que cambiarla acá Y en el secreto: la
+// app detecta el desfasaje y vuelve a suscribir sola a cada dispositivo.
+export const VAPID_PUBLIC_KEY = 'BKl8B6SueUue2RHBvwLQR-rTCGP6Ey2ztrmw4UX7JT4f9OAXex1tgfUd30ANcE_p6MbiBTwEvDf9Sm6_UF3sPs0';
+
 // Supabase Auth necesita un email. Los vendedores no tienen casilla
 // corporativa, así que se construye una sintética: ortiz@cronograma.local
 export const EMAIL_DOMAIN = 'cronograma.local';

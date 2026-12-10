@@ -5,7 +5,7 @@
 // las policies RLS lo verifican en cada consulta. El navegador no decide
 // quién es admin: lo decide Postgres.
 
-import { sb, clienteAislado, traducirDb, DEMO } from './db.js';
+import { sb, clienteAislado, traducirDb } from './db.js';
 import { userToEmail, emailToUser, MIN_PASS, PADRON, passInicial } from './config.js';
 import { normUser } from './utils.js';
 
@@ -188,7 +188,6 @@ export async function setActivo(uid, activo) {
  * la función verifica por su cuenta que quien llama sea un admin activo.
  */
 async function llamarAdmin(accion, uid) {
-  if (DEMO) throw new Error('En la demostración no se tocan cuentas reales.');
   const { data, error } = await sb.functions.invoke('admin-usuarios', { body: { accion, uid } });
   if (error) {
     // invoke() deja el cuerpo de la respuesta en error.context, no en data.
