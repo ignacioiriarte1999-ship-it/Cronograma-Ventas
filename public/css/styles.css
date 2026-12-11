@@ -1024,19 +1024,11 @@ header .brand { display: flex; align-items: center; letter-spacing: -0.01em; }
    ya trae su fondo azul y sus esquinas redondeadas, así que acá no se repiten.
    Sale de public/iconos/, que genera herramientas/icono.py, de modo que el
    dibujo sigue teniendo una sola definición. */
-/* El PNG trae las esquinas blancas opacas, no transparentes, y sobre la barra
-   oscura se notan como cuatro puntas claras alrededor del cuadrado azul.
-   No se arregla en el archivo: ese mismo PNG es el apple-touch-icon, y iOS
-   rellena de negro la transparencia del ícono de la pantalla de inicio. Así
-   que se recorta acá, con el radio con que está dibujado el fondo: 112 sobre
-   512 de lado, o sea 21,9%. Al ser porcentaje, sigue calzando si cambia el
-   tamaño. */
 .brand-mark {
   width: 22px;
   height: 22px;
   margin-right: 8px;
   flex-shrink: 0;
-  border-radius: 21.9%;
 }
 .login-box h1 { display: flex; align-items: center; }
 .login-box h1 .brand-mark { width: 30px; height: 30px; margin-right: 10px; }
