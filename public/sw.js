@@ -11,7 +11,7 @@
 // Como Supabase vive en otro origen, alcanza con no tocar nada que no sea del
 // propio sitio.
 
-const VERSION = 'cronogramas-v6';
+const VERSION = 'cronogramas-v7';
 
 // El armazón mínimo para que la app arranque. Las dependencias que vienen de
 // esm.sh quedan afuera a propósito: son de otro origen y cambian solas.

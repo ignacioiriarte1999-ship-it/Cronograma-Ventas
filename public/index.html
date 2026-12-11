@@ -28,7 +28,7 @@
 <!-- ============================ LOGIN ============================ -->
 <div id="login-screen">
   <div class="login-box">
-    <h1><span class="brand-mark">C</span>Cronogramas</h1>
+    <h1><img class="brand-mark" src="/iconos/icono-192.png" alt="" width="22" height="22" />Cronogramas</h1>
     <p class="sub">ContacCenter · Laprida 235</p>
 
     <label for="li-user">Usuario</label>
@@ -55,7 +55,7 @@
 <!-- ============ CAMBIO DE CONTRASEÑA OBLIGATORIO ============ -->
 <div id="pass-gate">
   <div class="login-box">
-    <h1><span class="brand-mark">C</span>Elegí tu contraseña</h1>
+    <h1><img class="brand-mark" src="/iconos/icono-192.png" alt="" width="22" height="22" />Elegí tu contraseña</h1>
     <p class="sub">Es tu primer ingreso. Cambiá la contraseña inicial para continuar.</p>
 
     <label for="pg-actual">Contraseña actual</label>
@@ -86,7 +86,7 @@
       <span class="btn-menu-rayas" aria-hidden="true"></span>
       <span class="menu-punto" id="menu-punto" hidden></span>
     </button>
-    <div class="brand"><span class="brand-mark">C</span>Cronogramas<span class="dot">.</span></div>
+    <div class="brand"><img class="brand-mark" src="/iconos/icono-192.png" alt="" width="22" height="22" />Cronogramas<span class="dot">.</span></div>
     <!-- Con las pestañas adentro del menú, la barra tiene que decir dónde estás. -->
     <div class="appbar-donde" id="appbar-donde"></div>
     <span id="conn-status" class="conn-dot" title="Conectando…"></span>
@@ -95,7 +95,7 @@
   <div class="menu-backdrop" id="menu-backdrop" data-accion="cerrar-menu"></div>
   <aside class="menu-lateral" id="menu-lateral" aria-label="Menú principal">
     <div class="menu-head">
-      <span class="brand-mark">C</span>
+      <img class="brand-mark" src="/iconos/icono-192.png" alt="" width="22" height="22" />
       <div class="menu-head-txt">
         <b>Cronogramas</b>
         <span class="muted small" id="user-info"></span>
@@ -120,8 +120,8 @@
     <div class="modal-footer">
       <button class="btn-secondary" data-accion="cerrar-fixes">Cerrar</button>
       <span id="modal-fixes-acciones" class="modal-acciones">
-        <button class="btn-secondary" data-accion="fix-rechazar-todas">Rechazar todas</button>
-        <button class="btn-primary" data-accion="fix-aplicar-todas">Aplicar todas</button>
+        <button class="btn-secondary" data-accion="fix-rechazar-todas" data-icono="cruz">Rechazar todas</button>
+        <button class="btn-primary" data-accion="fix-aplicar-todas" data-icono="tilde">Aplicar todas</button>
       </span>
     </div>
   </div>
@@ -145,7 +145,7 @@
     <div id="cambio-body"></div>
     <div class="modal-footer">
       <button class="btn-secondary" data-accion="cerrar-cambio">Cancelar</button>
-      <button class="btn-primary" data-accion="enviar-cambio">Enviar pedido</button>
+      <button class="btn-primary" data-accion="enviar-cambio" data-icono="enviar">Enviar pedido</button>
     </div>
   </div>
 </div>

@@ -25,6 +25,7 @@ import {
 import { temaElegido, elegirTema, iniciarTema, registrarServiceWorker } from './tema.js';
 import { vigilarVersion } from './version.js';
 import { listarAvisos, contarNoLeidos, marcarLeidos, hayHistorial } from './avisos.js';
+import { icono } from './iconos.js';
 import {
   estadoPush, activar as activarPush, desactivar as desactivarPush, probar as probarPush,
 } from './push.js';
@@ -474,11 +475,11 @@ function htmlPedido(p) {
   const acciones = p.estado !== 'pendiente' ? ''
     : esAdmin()
       ? `<div class="actions">
-           <button class="btn-primary" data-accion="pedido-aprobar" data-id="${p.id}">Aprobar</button>
-           <button class="btn-secondary" data-accion="pedido-rechazar" data-id="${p.id}">Rechazar</button>
+           <button class="btn-primary" data-accion="pedido-aprobar" data-id="${p.id}">${icono('tilde')}Aprobar</button>
+           <button class="btn-secondary" data-accion="pedido-rechazar" data-id="${p.id}">${icono('cruz')}Rechazar</button>
          </div>`
       : (esMio ? `<div class="actions">
-           <button class="btn-secondary" data-accion="pedido-cancelar" data-id="${p.id}">Cancelar pedido</button>
+           <button class="btn-secondary" data-accion="pedido-cancelar" data-id="${p.id}">${icono('cruz')}Cancelar pedido</button>
          </div>` : '');
 
   return `<div class="pedido ${esc(p.estado)}" id="pedido-${p.id}">
@@ -640,6 +641,18 @@ function alCambiarModulo(mod) {
 // Lo que no se puede perder al esconder la bandeja adentro del menú es el aviso
 // de que hay algo esperando. De eso se encarga el punto sobre el botón.
 
+/**
+ * Completa los íconos de los botones que viven en el HTML y no se regeneran.
+ * Se marca con data-icono y se quita el atributo al dibujarlo, así no se
+ * duplica si esto llegara a correr dos veces.
+ */
+function pintarIconosEstaticos() {
+  document.querySelectorAll('[data-icono]').forEach((el) => {
+    el.insertAdjacentHTML('afterbegin', icono(el.dataset.icono));
+    delete el.dataset.icono;
+  });
+}
+
 function pintarMenu() {
   if (!getSession()) return;
 
@@ -648,6 +661,8 @@ function pintarMenu() {
       titulo: 'Cronogramas',
       items: tabsActuales.map((t) => ({
         label: t.label,
+        // "Mi horario" es el de una persona; los demás son el cronograma entero.
+        icono: t.id === 'mio' ? 'persona' : 'calendario',
         accion: 'tab',
         datos: `data-tab="${t.id}"`,
         activo: t.id === tabActual,
@@ -657,10 +672,12 @@ function pintarMenu() {
       titulo: 'Bandeja',
       items: [
         menuPedidos.mostrar && {
-          label: 'Cambios', accion: 'abrir-pedidos', badge: 'pedidos', n: menuPedidos.n,
+          label: 'Cambios', icono: 'intercambio',
+          accion: 'abrir-pedidos', badge: 'pedidos', n: menuPedidos.n,
         },
         menuAvisos.mostrar && {
-          label: 'Avisos', accion: 'abrir-avisos', badge: 'avisos', n: menuAvisos.n,
+          label: 'Avisos', icono: 'bandeja',
+          accion: 'abrir-avisos', badge: 'avisos', n: menuAvisos.n,
         },
       ].filter(Boolean),
     },
@@ -668,12 +685,13 @@ function pintarMenu() {
       titulo: 'Configuración',
       items: seccionesVisibles().map((s) => ({
         label: s.titulo,
+        icono: s.icono,
         accion: 'abrir-config',
         datos: `data-seccion="${s.id}"`,
       })),
     },
     {
-      items: [{ label: 'Cerrar sesión', accion: 'logout', clase: 'menu-salir' }],
+      items: [{ label: 'Cerrar sesión', icono: 'salir', accion: 'logout', clase: 'menu-salir' }],
     },
   ];
 
@@ -684,7 +702,8 @@ function pintarMenu() {
       ${g.items.map((i) => `
         <button class="menu-item ${i.clase || ''} ${i.activo ? 'activo' : ''}"
                 data-accion="${i.accion}" ${i.datos || ''}>
-          <span>${esc(i.label)}</span>
+          ${icono(i.icono)}
+          <span class="menu-item-txt">${esc(i.label)}</span>
           ${i.badge ? `<span class="badge-num" ${i.n > 0 ? '' : 'hidden'}>${i.n > 99 ? '99+' : i.n}</span>` : ''}
         </button>`).join('')}`)
     .join('');
@@ -827,15 +846,15 @@ async function pintarPush() {
   if (estado === 'inactivas') {
     caja.innerHTML = `<div class="mb-8">Te avisa cuando te cambian un turno o se resuelve un
       pedido de intercambio, aunque tengas la app cerrada. El teléfono te va a pedir permiso.</div>
-      <button class="btn-primary" data-accion="push-activar">Activar en este dispositivo</button>
+      <button class="btn-primary" data-accion="push-activar">${icono('campana')}Activar en este dispositivo</button>
       <div id="push-msg" class="form-msg"></div>`;
     return;
   }
 
   caja.innerHTML = `<div class="mb-8">Activas en este dispositivo. Para recibirlas también en
     otro, entrá desde ahí y activalas ahí.</div>
-    <button class="btn-secondary" data-accion="push-probar">Enviar una prueba</button>
-    <button class="btn-secondary" data-accion="push-desactivar">Desactivar acá</button>
+    <button class="btn-secondary" data-accion="push-probar">${icono('enviar')}Enviar una prueba</button>
+    <button class="btn-secondary" data-accion="push-desactivar">${icono('cruz')}Desactivar acá</button>
     <div id="push-msg" class="form-msg"></div>`;
 }
 
@@ -870,6 +889,7 @@ async function hacerPush(el, tarea, exito, repintar) {
 const SECCIONES_CONFIG = {
   apariencia: {
     titulo: 'Apariencia',
+    icono: 'sol',
     quien: 'todos',
     html: () => `
       <div class="tema-sw" role="group" aria-label="Tema">
@@ -882,6 +902,7 @@ const SECCIONES_CONFIG = {
 
   notificaciones: {
     titulo: 'Notificaciones',
+    icono: 'campana',
     quien: 'todos',
     html: () => '<div id="cfg-push" class="muted small">Revisando…</div>',
     luego: pintarPush,
@@ -889,17 +910,19 @@ const SECCIONES_CONFIG = {
 
   clave: {
     titulo: 'Mi contraseña',
+    icono: 'llave',
     quien: 'todos',
     html: () => `
       <input class="txt mb-6" id="cfg-actual" type="password" placeholder="Contraseña actual" autocomplete="current-password" />
       <input class="txt mb-6" id="cfg-nueva" type="password" placeholder="Nueva contraseña" autocomplete="new-password" />
       <input class="txt mb-8" id="cfg-nueva2" type="password" placeholder="Repetir nueva contraseña" autocomplete="new-password" />
-      <button class="btn-primary" data-accion="cfg-pass">Actualizar</button>
+      <button class="btn-primary" data-accion="cfg-pass">${icono('llave')}Actualizar</button>
       <div id="cfg-msg" class="form-msg"></div>`,
   },
 
   'crear-usuario': {
     titulo: 'Crear usuario',
+    icono: 'personaMas',
     quien: 'admin',
     html: () => `
       <div class="alta-form">
@@ -915,7 +938,7 @@ const SECCIONES_CONFIG = {
       </div>
       <label class="check"><input type="checkbox" id="nu-forzar" checked />
         Pedirle que cambie la contraseña al entrar</label>
-      <button class="btn-primary mt-8" data-accion="crear-usuario">Crear usuario</button>
+      <button class="btn-primary mt-8" data-accion="crear-usuario">${icono('personaMas')}Crear usuario</button>
       <div id="nu-msg" class="form-msg"></div>
       <div class="muted small mt-4">Asociá un vendedor para que además vea la pestaña
         <b>Mi horario</b> con sus propios turnos. Sin asociar, ve los dos cronogramas
@@ -925,17 +948,19 @@ const SECCIONES_CONFIG = {
 
   cronograma: {
     titulo: 'Cronograma',
+    icono: 'calendario',
     quien: 'admin',
     html: () => `
       <div class="muted small mb-8">${listaModulos().map((m) =>
         `${esc(m.nombre)}: hasta ${m.hasta || '—'} (${diasRestantes(m.hasta)} días)`).join(' · ')}</div>
-      <button class="btn-secondary" data-accion="extender">Extender hasta fin del año que viene</button>
+      <button class="btn-secondary" data-accion="extender">${icono('calendario')}Extender hasta fin del año que viene</button>
       <div class="muted small mt-4">Continúa la rotación vigente sin tocar lo ya cargado.
       La app lo hace sola cuando quedan menos de ${HORIZONTE_MINIMO_DIAS} días.</div>`,
   },
 
   vendedores: {
     titulo: 'Vendedores y ausencias',
+    icono: 'personas',
     quien: 'admin',
     html: () => '<div id="cfg-vendedores" class="muted small">Cargando…</div>',
     luego: cargarVendedores,
@@ -943,6 +968,7 @@ const SECCIONES_CONFIG = {
 
   usuarios: {
     titulo: 'Usuarios',
+    icono: 'escudo',
     quien: 'admin',
     html: () => '<div id="cfg-usuarios" class="muted small">Cargando…</div>',
     luego: cargarUsuarios,
@@ -950,6 +976,7 @@ const SECCIONES_CONFIG = {
 
   historial: {
     titulo: 'Historial de cambios',
+    icono: 'reloj',
     quien: 'super',
     html: () => `
       <div class="muted small mb-8">Todo lo que se escribe en la base queda acá, con autor y
@@ -971,7 +998,7 @@ const SECCIONES_CONFIG = {
           ${ACCIONES_POSIBLES.map((a) => `<option value="${a}">${a}</option>`).join('')}
         </select>
       </div>
-      <button class="btn-secondary mt-8" data-accion="hist-filtrar">Filtrar</button>
+      <button class="btn-secondary mt-8" data-accion="hist-filtrar">${icono('filtrar')}Filtrar</button>
       <div id="cfg-historial" class="muted small mt-8">Cargando…</div>`,
     luego: cargarHistorial,
   },

@@ -241,6 +241,25 @@ header .brand { font-weight: 700; font-size: 15px; }
 .menu-head .close-x { position: static; flex: 0 0 auto; }
 
 .menu-body { padding: 8px 8px 16px; }
+/* Los íconos heredan el color del texto; apagarlos un poco evita que compitan
+   con la palabra, que es lo que de verdad se lee. */
+.ico { width: 17px; height: 17px; flex: 0 0 auto; }
+
+/* Un botón con ícono alinea los dos y les deja aire. Sin esto el SVG se apoya
+   en la línea de base y queda un par de píxeles más abajo que el texto. El
+   :has() evita tener que marcar con una clase los botones que llevan ícono: lo
+   decide el contenido. */
+.btn-primary:has(.ico), .btn-secondary:has(.ico) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+.btn-primary .ico, .btn-secondary .ico { width: 15px; height: 15px; }
+.menu-item .ico { color: var(--muted); }
+.menu-item:hover .ico { color: var(--text); }
+.menu-item.menu-salir .ico { color: var(--err); }
+
 .menu-titulo {
   font-size: 10px;
   text-transform: uppercase;
@@ -252,8 +271,7 @@ header .brand { font-weight: 700; font-size: 15px; }
 .menu-item {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
   width: 100%;
   text-align: left;
   background: transparent;
@@ -268,9 +286,10 @@ header .brand { font-weight: 700; font-size: 15px; }
   min-height: 44px;
   cursor: pointer;
 }
+.menu-item-txt { flex: 1; min-width: 0; }
 .menu-item:hover { background: var(--card); }
 .menu-item.activo { background: var(--accent-soft); font-weight: 600; }
-.menu-item.activo span:first-child { color: var(--accent); }
+.menu-item.activo .menu-item-txt, .menu-item.activo .ico { color: var(--accent); }
 .menu-item.menu-salir { color: var(--err); margin-top: 6px; }
 
 /* Quien pidió menos movimiento no recibe el deslizamiento. */
@@ -1000,22 +1019,19 @@ input.txt:focus, select.txt:focus, textarea.txt:focus {
    MARCA
    ============================================================ */
 header .brand { display: flex; align-items: center; letter-spacing: -0.01em; }
+/* La marca es el ícono real de la app y no una letra dibujada con CSS: lo que
+   ves adentro es lo mismo que ves en la pantalla de inicio del teléfono. El PNG
+   ya trae su fondo azul y sus esquinas redondeadas, así que acá no se repiten.
+   Sale de public/iconos/, que genera herramientas/icono.py, de modo que el
+   dibujo sigue teniendo una sola definición. */
 .brand-mark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   width: 22px;
   height: 22px;
-  border-radius: 6px;
-  background: var(--accent);
-  color: #fff;
-  font-weight: 700;
-  font-size: 12px;
   margin-right: 8px;
   flex-shrink: 0;
 }
 .login-box h1 { display: flex; align-items: center; }
-.login-box h1 .brand-mark { width: 30px; height: 30px; border-radius: 8px; font-size: 15px; margin-right: 10px; }
+.login-box h1 .brand-mark { width: 30px; height: 30px; margin-right: 10px; }
 
 /* ============================================================
    PULIDO GENERAL
