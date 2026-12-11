@@ -302,8 +302,14 @@ Deno.serve(async (req) => {
     // --------------------------------------------------------
     if (cuerpo.tipo === 'prueba') {
       // Siempre a quien aprieta el botón, nunca a otro: es una prueba.
+      //
+      // Elegir el mensaje es sólo para admins. A un vendedor le va la
+      // bienvenida aunque pida otra cosa: mandarse "Te aprobaron el
+      // intercambio" de prueba se parece demasiado a que se lo hayan
+      // aprobado. Esconder el selector en la pantalla no alcanza, porque la
+      // llamada se puede hacer igual desde la consola del navegador.
       return responder(await enviar(admin, [user.id], {
-        ...textoDePrueba(String(cuerpo.variante || '')),
+        ...textoDePrueba(esAdmin ? String(cuerpo.variante || '') : ''),
         link: '/',
         tag: `prueba-${Date.now()}`,
       }));

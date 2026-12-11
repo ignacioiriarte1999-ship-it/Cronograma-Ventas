@@ -851,17 +851,21 @@ async function pintarPush() {
     return;
   }
 
+  // El selector de mensajes es sólo para admins. Un vendedor que se mandara
+  // "Te aprobaron el intercambio" de prueba podría creer que le aprobaron uno
+  // de verdad; su botón manda la bienvenida, que no se confunde con nada.
   caja.innerHTML = `<div class="mb-8">Activas en este dispositivo. Para recibirlas también en
     otro, entrá desde ahí y activalas ahí.</div>
-    <label class="muted small" for="push-variante">Probar cómo se ve cada aviso</label>
-    <select class="txt mb-8" id="push-variante">
-      <option value="">Bienvenida</option>
-      <option value="turno">Cambió tu turno</option>
-      <option value="turnos">Cambiaron varios turnos</option>
-      <option value="pedido">Nuevo pedido de intercambio</option>
-      <option value="aprobado">Te aprobaron el intercambio</option>
-      <option value="rechazado">Te rechazaron el intercambio</option>
-    </select>
+    ${esAdmin() ? `
+      <label class="muted small" for="push-variante">Probar cómo se ve cada aviso</label>
+      <select class="txt mb-8" id="push-variante">
+        <option value="">Bienvenida</option>
+        <option value="turno">Cambió tu turno</option>
+        <option value="turnos">Cambiaron varios turnos</option>
+        <option value="pedido">Nuevo pedido de intercambio</option>
+        <option value="aprobado">Te aprobaron el intercambio</option>
+        <option value="rechazado">Te rechazaron el intercambio</option>
+      </select>` : ''}
     <button class="btn-secondary" data-accion="push-probar">${icono('enviar')}Enviar una prueba</button>
     <button class="btn-secondary" data-accion="push-desactivar">${icono('cruz')}Desactivar acá</button>
     <div id="push-msg" class="form-msg"></div>`;
