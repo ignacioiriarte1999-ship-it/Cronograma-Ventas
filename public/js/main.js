@@ -26,6 +26,8 @@ import { temaElegido, elegirTema, iniciarTema, registrarServiceWorker } from './
 import { vigilarVersion } from './version.js';
 import { listarAvisos, contarNoLeidos, marcarLeidos, hayHistorial } from './avisos.js';
 import { icono } from './iconos.js';
+// TEMPORAL — banco de pruebas de avisos; se saca junto con la sección.
+import { prepararPrueba, enviarPrueba } from './prueba-avisos.js';
 import {
   estadoPush, activar as activarPush, desactivar as desactivarPush, probar as probarPush,
 } from './push.js';
@@ -974,6 +976,28 @@ const SECCIONES_CONFIG = {
     luego: cargarUsuarios,
   },
 
+  // TEMPORAL — ver comentario de prueba-avisos.js. Se saca cuando termine la
+  // prueba del flujo de notificaciones.
+  'probar-avisos': {
+    titulo: 'Probar avisos',
+    icono: 'campana',
+    quien: 'admin',
+    html: () => `
+      <div class="muted small mb-8">Sección temporal. Cada botón te manda a vos
+        el aviso que en el uso real le llegaría a otra persona, con el texto de
+        verdad y dejando su fila en la bandeja. <b>No toca el cronograma.</b></div>
+      <div id="pa-base" class="muted small mb-8">Buscando un pedido para usar de base…</div>
+      <div id="pa-botones" class="pa-botones" style="display:none">
+        <button class="btn-secondary" data-accion="pa-enviar" data-que="turno1">Cambió tu turno</button>
+        <button class="btn-secondary" data-accion="pa-enviar" data-que="turno3">Cambiaron 3 turnos</button>
+        <button class="btn-secondary" data-accion="pa-enviar" data-que="nuevo">Nuevo pedido</button>
+        <button class="btn-secondary" data-accion="pa-enviar" data-que="resuelto-si">Intercambio aprobado</button>
+        <button class="btn-secondary" data-accion="pa-enviar" data-que="resuelto-no">Intercambio rechazado</button>
+      </div>
+      <div id="pa-msg" class="form-msg"></div>`,
+    luego: prepararPanelPrueba,
+  },
+
   historial: {
     titulo: 'Historial de cambios',
     icono: 'reloj',
@@ -1003,6 +1027,47 @@ const SECCIONES_CONFIG = {
     luego: cargarHistorial,
   },
 };
+
+// TEMPORAL — banco de pruebas de avisos.
+async function prepararPanelPrueba() {
+  const caja = $('pa-base');
+  try {
+    const p = await prepararPrueba();
+    if (!p) {
+      caja.textContent = 'No hay ningún pedido de intercambio en la base, y hace '
+        + 'falta uno: la función no recibe textos, arma el mensaje leyendo la fila.';
+      return;
+    }
+    caja.innerHTML = `Sobre el pedido <b>#${p.id}</b> — ${esc(p.pide.nombre || '?')}`
+      + ` (${esc(describirTurno(p.pide))}) por ${esc(p.recibe.nombre || '?')}`
+      + ` (${esc(describirTurno(p.recibe))}). Estado: <b>${esc(p.estado)}</b>.`;
+    $('pa-botones').style.display = '';
+  } catch (e) {
+    caja.textContent = 'No se pudo preparar la prueba: ' + e.message;
+  }
+}
+
+// TEMPORAL — banco de pruebas de avisos.
+async function hacerPruebaAviso(el) {
+  const msg = $('pa-msg');
+  el.disabled = true;
+  msg.className = 'form-msg';
+  msg.textContent = 'Enviando…';
+  try {
+    const r = await enviarPrueba(el.dataset.que);
+    msg.className = `form-msg ${r.enviadas ? 'ok' : 'err'}`;
+    msg.textContent = r.enviadas
+      ? `Salió a ${r.enviadas} dispositivo(s). Fallidas: ${r.fallidas}. `
+        + 'Mirá el teléfono y la bandeja de Avisos.'
+      : 'No salió a ningún dispositivo. Revisá que tengas las notificaciones activadas.';
+    await refrescarAvisos();
+    await prepararPanelPrueba();
+  } catch (e) {
+    msg.className = 'form-msg err';
+    msg.textContent = e.message;
+  }
+  el.disabled = false;
+}
 
 /** Las secciones que esta persona puede ver, en orden. */
 function seccionesVisibles() {
@@ -1483,6 +1548,7 @@ document.addEventListener('click', (ev) => {
       abrirConfig(seccionConfig);
       break;
     case 'hist-filtrar': cargarHistorial(); break;
+    case 'pa-enviar': hacerPruebaAviso(el); break;   // TEMPORAL
     case 'usuario-editar': editandoUid = el.dataset.uid; cargarUsuarios(); break;
     case 'usuario-cancelar': editandoUid = null; cargarUsuarios(); break;
     case 'usuario-guardar': hacerGuardarUsuario(el.dataset.uid); break;

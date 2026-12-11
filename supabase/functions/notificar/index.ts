@@ -226,6 +226,25 @@ Deno.serve(async (req) => {
   let cuerpo: any;
   try { cuerpo = await req.json(); } catch { return responder({ error: 'Cuerpo inválido.' }, 400); }
 
+  // ----------------------------------------------------------
+  //  TEMPORAL — BANCO DE PRUEBAS DE AVISOS
+  // ----------------------------------------------------------
+  // Tres de los cuatro avisos excluyen a propósito a quien los dispara: no te
+  // avisan de lo que acabás de hacer vos. Correcto en el uso real, pero hace
+  // imposible verlos uno mismo, y con un solo admin no hay otra persona que
+  // los dispare.
+  //
+  // Con `simular` el aviso va a quien llama en lugar de a los destinatarios
+  // reales. Lo único que cambia es a quién se le manda: el texto lo arma el
+  // mismo código, sale por el mismo canal y deja la misma fila en el
+  // historial. Sólo para admin, porque un vendedor no tiene nada que probar
+  // acá y no hay motivo para darle el permiso.
+  //
+  // ESTO SE SACA cuando termine la prueba del flujo de notificaciones, junto
+  // con la sección "Probar avisos" de Configuración.
+  const simular = cuerpo.simular === true && esAdmin;
+  const aQuien = (reales: string[]) => (simular ? [user.id] : reales);
+
   try {
     // --------------------------------------------------------
     //  PRUEBA — el botón "Enviar una prueba"
@@ -258,7 +277,7 @@ Deno.serve(async (req) => {
 
       const total = { enviadas: 0, borradas: 0, fallidas: 0 };
       for (const [vendedorId, suyos] of porVendedor) {
-        const destinos = await perfilesDeVendedor(admin, vendedorId, user.id);
+        const destinos = aQuien(await perfilesDeVendedor(admin, vendedorId, user.id));
         if (!destinos.length) continue;
         const r = await enviar(admin, destinos, {
           titulo: suyos.length === 1 ? 'Cambió tu turno' : `Cambiaron ${suyos.length} turnos tuyos`,
@@ -291,7 +310,7 @@ Deno.serve(async (req) => {
         }
         const quien = await nombreVendedor(admin, pedido.vendedor_pide);
         const otro = await nombreVendedor(admin, pedido.vendedor_recibe);
-        return responder(await enviar(admin, await perfilesAdmins(admin, user.id), {
+        return responder(await enviar(admin, aQuien(await perfilesAdmins(admin, user.id)), {
           titulo: 'Nuevo pedido de intercambio',
           cuerpo: `${quien} quiere cambiar su turno del ${describirTurno(pedido.fecha_pide, pedido.turno_pide)} por el de ${otro} del ${describirTurno(pedido.fecha_recibe, pedido.turno_recibe)}.`,
           link: '/',
@@ -301,7 +320,7 @@ Deno.serve(async (req) => {
 
       if (!esAdmin) return responder({ error: 'Sólo un admin resuelve pedidos.' }, 403);
       const aprobado = pedido.estado === 'aprobado';
-      return responder(await enviar(admin, [pedido.solicitante].filter((id) => id !== user.id), {
+      return responder(await enviar(admin, aQuien([pedido.solicitante].filter((id) => id !== user.id)), {
         titulo: aprobado ? 'Te aprobaron el intercambio' : 'Te rechazaron el intercambio',
         cuerpo: aprobado
           ? `Ahora trabajás el ${describirTurno(pedido.fecha_recibe, pedido.turno_recibe)} en lugar del ${describirTurno(pedido.fecha_pide, pedido.turno_pide)}.`
