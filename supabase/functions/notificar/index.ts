@@ -96,6 +96,27 @@ async function enviar(
   const vacio = { enviadas: 0, borradas: 0, fallidas: 0 };
   if (!perfiles.length) return vacio;
 
+  // El historial se escribe acá arriba, antes de saber si hay algún dispositivo
+  // al que entregar, y a propósito: el caso donde más sirve es justamente aquel
+  // en que el push no llega a ninguna parte —el teléfono apagado, las
+  // notificaciones sin activar, el permiso denegado—, porque es el único rastro
+  // que le queda a la persona de que se le avisó.
+  //
+  // El tipo sale del tag, que ya lo codifica ('turno-12', 'pedido-3'), así no
+  // hay que repetirlo en cada punto de envío y no se pueden desincronizar.
+  const { error: errAviso } = await admin.from('avisos').insert(
+    perfiles.map((perfil_id) => ({
+      perfil_id,
+      tipo: mensaje.tag.split('-')[0],
+      titulo: mensaje.titulo,
+      cuerpo: mensaje.cuerpo,
+      link: mensaje.link,
+    })),
+  );
+  // Si el historial falla, el aviso se manda igual: quedarse sin registro es
+  // molesto, no avisar es peor.
+  if (errAviso) console.error('No se pudo guardar el historial:', errAviso.message);
+
   const { data: subs, error } = await admin
     .from('suscripciones_push')
     .select('id, endpoint, p256dh, auth')

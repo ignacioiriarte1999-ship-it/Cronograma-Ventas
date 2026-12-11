@@ -11,7 +11,7 @@
 // Como Supabase vive en otro origen, alcanza con no tocar nada que no sea del
 // propio sitio.
 
-const VERSION = 'cronogramas-v5';
+const VERSION = 'cronogramas-v6';
 
 // El armazón mínimo para que la app arranque. Las dependencias que vienen de
 // esm.sh quedan afuera a propósito: son de otro origen y cambian solas.
@@ -88,7 +88,16 @@ self.addEventListener('push', (ev) => {
   } catch {
     d = { t: ev.data ? ev.data.text() : '' };
   }
-  ev.waitUntil(
+  // Si la app está abierta en alguna pestaña, se le avisa para que el número
+  // de la bandeja se actualice solo. Es un mensaje sin contenido: el texto del
+  // aviso ya lo tiene el servidor, y la app lo lee de ahí.
+  const avisarALaApp = self.clients
+    .matchAll({ type: 'window', includeUncontrolled: true })
+    .then((cs) => cs.forEach((c) => c.postMessage({ tipo: 'aviso' })))
+    .catch(() => undefined);
+
+  ev.waitUntil(Promise.all([
+    avisarALaApp,
     self.registration.showNotification(d.t || 'Cronogramas', {
       body: d.b || '',
       icon: '/iconos/icono-192.png',
@@ -100,7 +109,7 @@ self.addEventListener('push', (ev) => {
         url: typeof d.u === 'string' && d.u.startsWith('/') && !d.u.startsWith('//') ? d.u : '/',
       },
     }),
-  );
+  ]));
 });
 
 // Al tocarla: abre la app, reusando la ventana que ya esté abierta.

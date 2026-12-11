@@ -87,6 +87,9 @@
       <button id="btn-pedidos" data-accion="abrir-pedidos" style="display:none">
         Cambios <span id="pedidos-badge" class="badge-num">0</span>
       </button>
+      <button id="btn-avisos" data-accion="abrir-avisos" title="Avisos" style="display:none">
+        Avisos <span id="avisos-badge" class="badge-num">0</span>
+      </button>
       <button data-accion="abrir-config" title="Configuración">Configuración</button>
       <button data-accion="logout">Salir</button>
     </div>
@@ -144,6 +147,19 @@
     <div id="pedidos-body"></div>
     <div class="modal-footer">
       <button class="btn-primary" data-accion="cerrar-pedidos">Cerrar</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="modal-avisos">
+  <div class="modal">
+    <button class="close-x" data-accion="cerrar-avisos" aria-label="Cerrar">×</button>
+    <h3>Avisos</h3>
+    <div class="modal-sub">Todo lo que la app te avisó, hayas tenido o no las
+      notificaciones activadas en este dispositivo.</div>
+    <div id="avisos-body"></div>
+    <div class="modal-footer">
+      <button class="btn-primary" data-accion="cerrar-avisos">Cerrar</button>
     </div>
   </div>
 </div>

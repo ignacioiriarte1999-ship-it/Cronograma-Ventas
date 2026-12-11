@@ -722,6 +722,29 @@ select.txt option { background: var(--surface); }
   }
 }
 
+/* Bandeja de avisos ------------------------------------------ */
+/* Dos columnas: el texto y cuánto hace. Nada se esconde en el celular — la
+   hora es corta y el título envuelve, así que la misma grilla sirve en
+   cualquier ancho. */
+.aviso-lista { display: flex; flex-direction: column; gap: 6px; }
+.aviso-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 10px;
+  align-items: start;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-left: 3px solid transparent;
+  border-radius: 6px;
+  padding: 10px 12px;
+  font-size: 12px;
+}
+.aviso-row .aviso-cuando { white-space: nowrap; }
+.aviso-row.nuevo {
+  border-left-color: var(--accent);
+  background: rgba(108, 99, 255, 0.1);
+}
+
 .pedido {
   background: var(--bg);
   border: 1px solid var(--border);
@@ -831,6 +854,8 @@ input.txt:focus, select.txt:focus, textarea.txt:focus {
 .pill.v9 { background: #fdeddf; color: #9a4b06; }
 .pill.v10 { background: #f0e9fc; color: #6b34ba; }
 .pill.v11 { background: #edf4dc; color: #4f6b12; }
+
+.aviso-row.nuevo { background: rgba(29, 78, 216, 0.07); }
 
 .badge { background: #e8ecf3; color: #526077; }
 .badge.ok { background: #e3f4ea; color: var(--ok); }

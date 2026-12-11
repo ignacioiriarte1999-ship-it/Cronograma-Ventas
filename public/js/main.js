@@ -24,6 +24,7 @@ import {
 } from './auditoria.js';
 import { temaElegido, elegirTema, iniciarTema, registrarServiceWorker } from './tema.js';
 import { vigilarVersion } from './version.js';
+import { listarAvisos, contarNoLeidos, marcarLeidos, hayHistorial } from './avisos.js';
 import {
   estadoPush, activar as activarPush, desactivar as desactivarPush, probar as probarPush,
 } from './push.js';
@@ -138,6 +139,7 @@ async function iniciarApp(sess) {
   await revisarHorizonte();
   await refrescarPedidos();
   suscribirPedidos(refrescarPedidos);
+  await refrescarAvisos();
 }
 
 // ------------------------------------------------------------
@@ -235,6 +237,84 @@ async function ofrecerFeriadosDelAnioNuevo(objetivo) {
 // Un vendedor propone cambiar un turno suyo por el de un compañero; el admin
 // aprueba o rechaza. Al aprobar se intercambian las dos filas y nada más: el
 // cambio no toca las semanas siguientes.
+
+// ------------------------------------------------------------
+//  AVISOS
+// ------------------------------------------------------------
+// null mientras no se averiguó si la tabla existe. Igual que con los
+// intercambios, la app tiene que poder correr contra una base donde la
+// migración todavía no se aplicó, y esconder la función en vez de romperse.
+let historialDisponible = null;
+
+async function refrescarAvisos() {
+  if (!getSession()) return;
+  const btn = $('btn-avisos');
+  try {
+    if (historialDisponible === null) historialDisponible = await hayHistorial();
+    if (!historialDisponible) { btn.style.display = 'none'; return; }
+    btn.style.display = '';
+    const n = await contarNoLeidos();
+    const badge = $('avisos-badge');
+    badge.textContent = n > 99 ? '99+' : n;
+    badge.style.display = n > 0 ? '' : 'none';
+  } catch (e) {
+    console.warn('Avisos:', e);
+  }
+}
+
+/** Cuánto hace, en palabras. Lo exacto no importa; el orden de magnitud sí. */
+function cuando(iso) {
+  const d = new Date(iso);
+  const min = Math.round((Date.now() - d.getTime()) / 60000);
+  if (min < 1) return 'recién';
+  if (min < 60) return `hace ${min} min`;
+  const hs = Math.round(min / 60);
+  if (hs < 24) return `hace ${hs} h`;
+  const dias = Math.round(hs / 24);
+  if (dias === 1) return 'ayer';
+  if (dias < 7) return `hace ${dias} días`;
+  return d.toLocaleDateString('es-AR', { day: 'numeric', month: 'long' });
+}
+
+function htmlAviso(a) {
+  return `<div class="aviso-row${a.leido_en ? '' : ' nuevo'}">
+    <div class="aviso-texto">
+      <b>${esc(a.titulo)}</b>
+      ${a.cuerpo ? `<div class="muted">${esc(a.cuerpo)}</div>` : ''}
+    </div>
+    <div class="aviso-cuando muted small">${esc(cuando(a.creado))}</div>
+  </div>`;
+}
+
+async function abrirAvisos() {
+  $('modal-avisos').classList.add('open');
+  $('avisos-body').innerHTML = '<div class="muted small">Cargando…</div>';
+  try {
+    const avisos = await listarAvisos({ limite: 50 });
+    $('avisos-body').innerHTML = avisos.length
+      ? `<div class="aviso-lista">${avisos.map(htmlAviso).join('')}</div>`
+      : `<div class="empty-state">Todavía no recibiste ningún aviso.<br>
+         Acá va a quedar todo lo que la app te avise, aunque en ese momento no
+         tengas las notificaciones activadas.</div>`;
+
+    // Se marcan leídos al abrir y no al cerrar: si alguien cierra la app de un
+    // manotazo, igual los vio. Los de esta tanda se siguen mostrando
+    // resaltados, que es lo que esperás al abrir la bandeja.
+    if (avisos.some((a) => !a.leido_en)) {
+      await marcarLeidos();
+      await refrescarAvisos();
+    }
+  } catch (e) {
+    $('avisos-body').innerHTML = `<div class="warn-box">No se pudieron cargar los avisos:
+      ${esc(e.message)}</div>`;
+  }
+}
+
+// Si llega un push con la app abierta, el service worker avisa y el número se
+// actualiza solo, sin esperar a la próxima recarga.
+navigator.serviceWorker?.addEventListener('message', (ev) => {
+  if (ev.data?.tipo === 'aviso') refrescarAvisos();
+});
 
 let pedidoEnCurso = null;   // el turno propio sobre el que se está pidiendo
 
@@ -1221,6 +1301,8 @@ document.addEventListener('click', (ev) => {
     case 'pedir-cambio': abrirPedirCambio(iso, turno); break;
     case 'cerrar-cambio': $('modal-cambio').classList.remove('open'); break;
     case 'enviar-cambio': enviarCambio(el); break;
+    case 'abrir-avisos': abrirAvisos(); break;
+    case 'cerrar-avisos': $('modal-avisos').classList.remove('open'); break;
     case 'abrir-pedidos': abrirPedidos(); break;
     case 'cerrar-pedidos': $('modal-pedidos').classList.remove('open'); break;
     case 'pedido-aprobar': resolverPedido(el.dataset.id, true); break;
