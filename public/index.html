@@ -79,21 +79,31 @@
 <!-- ============================ APP ============================ -->
 <div id="app-shell">
   <header class="appbar">
+    <!-- El punto sobre el botón avisa que hay algo esperando adentro del menú.
+         Sin él, meter Cambios y Avisos acá adentro los volvería invisibles. -->
+    <button class="btn-menu" id="btn-menu" data-accion="abrir-menu" aria-label="Abrir menú"
+            aria-controls="menu-lateral" aria-expanded="false">
+      <span class="btn-menu-rayas" aria-hidden="true"></span>
+      <span class="menu-punto" id="menu-punto" hidden></span>
+    </button>
     <div class="brand"><span class="brand-mark">C</span>Cronogramas<span class="dot">.</span></div>
-    <nav class="tabs" id="tabs"></nav>
-    <div class="userbox">
-      <span id="conn-status" class="conn-dot" title="Conectando…"></span>
-      <span class="u">Sesión: <b id="user-info"></b></span>
-      <button id="btn-pedidos" data-accion="abrir-pedidos" style="display:none">
-        Cambios <span id="pedidos-badge" class="badge-num">0</span>
-      </button>
-      <button id="btn-avisos" data-accion="abrir-avisos" title="Avisos" style="display:none">
-        Avisos <span id="avisos-badge" class="badge-num">0</span>
-      </button>
-      <button data-accion="abrir-config" title="Configuración">Configuración</button>
-      <button data-accion="logout">Salir</button>
-    </div>
+    <!-- Con las pestañas adentro del menú, la barra tiene que decir dónde estás. -->
+    <div class="appbar-donde" id="appbar-donde"></div>
+    <span id="conn-status" class="conn-dot" title="Conectando…"></span>
   </header>
+
+  <div class="menu-backdrop" id="menu-backdrop" data-accion="cerrar-menu"></div>
+  <aside class="menu-lateral" id="menu-lateral" aria-label="Menú principal">
+    <div class="menu-head">
+      <span class="brand-mark">C</span>
+      <div class="menu-head-txt">
+        <b>Cronogramas</b>
+        <span class="muted small" id="user-info"></span>
+      </div>
+      <button class="close-x" data-accion="cerrar-menu" aria-label="Cerrar menú">×</button>
+    </div>
+    <nav class="menu-body" id="menu-body"></nav>
+  </aside>
 
   <div id="tab-cc" class="tab-panel"></div>
   <div id="tab-lp" class="tab-panel"></div>
@@ -167,7 +177,7 @@
 <div class="modal-backdrop" id="modal-config">
   <div class="modal">
     <button class="close-x" data-accion="cerrar-config" aria-label="Cerrar">×</button>
-    <h3>Configuración</h3>
+    <h3 id="modal-config-titulo">Configuración</h3>
     <div id="config-body"></div>
     <div class="modal-footer">
       <button class="btn-primary" data-accion="cerrar-config">Cerrar</button>

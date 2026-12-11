@@ -45,6 +45,13 @@ const $ = (id) => document.getElementById(id);
 let tabActual = null;
 let cargado = false;
 
+// Estado del menú lateral. Los contadores viven acá y no sólo en el DOM porque
+// el menú se redibuja entero cada vez: si el número estuviera únicamente en la
+// pantalla, cada repintado lo borraría.
+let tabsActuales = [];
+let menuPedidos = { mostrar: false, n: 0 };
+let menuAvisos = { mostrar: false, n: 0 };
+
 // ------------------------------------------------------------
 //  SESIÓN
 // ------------------------------------------------------------
@@ -248,15 +255,13 @@ let historialDisponible = null;
 
 async function refrescarAvisos() {
   if (!getSession()) return;
-  const btn = $('btn-avisos');
   try {
     if (historialDisponible === null) historialDisponible = await hayHistorial();
-    if (!historialDisponible) { btn.style.display = 'none'; return; }
-    btn.style.display = '';
-    const n = await contarNoLeidos();
-    const badge = $('avisos-badge');
-    badge.textContent = n > 99 ? '99+' : n;
-    badge.style.display = n > 0 ? '' : 'none';
+    menuAvisos = {
+      mostrar: historialDisponible,
+      n: historialDisponible ? await contarNoLeidos() : 0,
+    };
+    pintarMenu();
   } catch (e) {
     console.warn('Avisos:', e);
   }
@@ -323,24 +328,17 @@ async function refrescarPedidos() {
   if (!sess) return;
   try {
     if (esAdmin()) {
-      const n = await contarPendientes();
-      const btn = $('btn-pedidos');
-      // El botón se muestra siempre, aunque no haya nada pendiente. Antes se
+      // La entrada se muestra siempre, aunque no haya nada pendiente. Antes se
       // escondía con cero, y eso dejaba al admin sin forma de entrar a la
       // bandeja: no podía revisar lo que ya había aprobado o rechazado, ni
       // enterarse de que la función existía. El número sí desaparece.
-      btn.style.display = estaInstalado() ? '' : 'none';
-      const badge = $('pedidos-badge');
-      badge.textContent = n;
-      badge.style.display = n > 0 ? '' : 'none';
+      menuPedidos = { mostrar: estaInstalado(), n: await contarPendientes() };
     } else {
       const mios = await listarPedidos({ limite: 30 });
-      // El vendedor ve el botón para consultar el estado de lo que pidió, pero
+      // El vendedor ve la entrada para consultar el estado de lo que pidió, pero
       // sólo si la función está instalada.
-      $('btn-pedidos').style.display = estaInstalado() ? '' : 'none';
       const abiertos = mios.filter((p) => p.estado === 'pendiente');
-      $('pedidos-badge').textContent = abiertos.length;
-      $('pedidos-badge').style.display = abiertos.length ? '' : 'none';
+      menuPedidos = { mostrar: estaInstalado(), n: abiertos.length };
       setPedidosPropios(
         estaInstalado()
           ? new Map(abiertos.map((p) => [`${p.pide.fecha}|${p.pide.turno}`, 'pendiente']))
@@ -348,6 +346,7 @@ async function refrescarPedidos() {
         estaInstalado());
       if (tabActual === 'mio') renderMiHorario();
     }
+    pintarMenu();
   } catch (e) {
     console.warn('Pedidos:', e);
   }
@@ -632,6 +631,93 @@ function alCambiarModulo(mod) {
   if (tabActual === 'mio') renderMiHorario();
 }
 
+// ------------------------------------------------------------
+//  MENÚ LATERAL
+// ------------------------------------------------------------
+// Todo vive acá: los cronogramas, la bandeja y cada sección de Configuración.
+// La barra de arriba quedó con la marca, dónde estás y el punto de conexión.
+//
+// Lo que no se puede perder al esconder la bandeja adentro del menú es el aviso
+// de que hay algo esperando. De eso se encarga el punto sobre el botón.
+
+function pintarMenu() {
+  if (!getSession()) return;
+
+  const grupos = [
+    {
+      titulo: 'Cronogramas',
+      items: tabsActuales.map((t) => ({
+        label: t.label,
+        accion: 'tab',
+        datos: `data-tab="${t.id}"`,
+        activo: t.id === tabActual,
+      })),
+    },
+    {
+      titulo: 'Bandeja',
+      items: [
+        menuPedidos.mostrar && {
+          label: 'Cambios', accion: 'abrir-pedidos', badge: 'pedidos', n: menuPedidos.n,
+        },
+        menuAvisos.mostrar && {
+          label: 'Avisos', accion: 'abrir-avisos', badge: 'avisos', n: menuAvisos.n,
+        },
+      ].filter(Boolean),
+    },
+    {
+      titulo: 'Configuración',
+      items: seccionesVisibles().map((s) => ({
+        label: s.titulo,
+        accion: 'abrir-config',
+        datos: `data-seccion="${s.id}"`,
+      })),
+    },
+    {
+      items: [{ label: 'Cerrar sesión', accion: 'logout', clase: 'menu-salir' }],
+    },
+  ];
+
+  $('menu-body').innerHTML = grupos
+    .filter((g) => g.items.length)
+    .map((g) => `
+      ${g.titulo ? `<div class="menu-titulo">${esc(g.titulo)}</div>` : ''}
+      ${g.items.map((i) => `
+        <button class="menu-item ${i.clase || ''} ${i.activo ? 'activo' : ''}"
+                data-accion="${i.accion}" ${i.datos || ''}>
+          <span>${esc(i.label)}</span>
+          ${i.badge ? `<span class="badge-num" ${i.n > 0 ? '' : 'hidden'}>${i.n > 99 ? '99+' : i.n}</span>` : ''}
+        </button>`).join('')}`)
+    .join('');
+
+  pintarPuntoMenu();
+}
+
+/** El punto del botón: hay algo sin mirar adentro del menú. */
+function pintarPuntoMenu() {
+  const pendientes = (menuPedidos.mostrar ? menuPedidos.n : 0)
+    + (menuAvisos.mostrar ? menuAvisos.n : 0);
+  $('menu-punto').hidden = pendientes === 0;
+  $('btn-menu').setAttribute(
+    'aria-label',
+    pendientes ? `Abrir menú (${pendientes} sin ver)` : 'Abrir menú',
+  );
+}
+
+function abrirMenu() {
+  pintarMenu();
+  $('menu-lateral').classList.add('open');
+  $('menu-backdrop').classList.add('open');
+  $('btn-menu').setAttribute('aria-expanded', 'true');
+  // El foco entra al menú para que con teclado no quede tabulando por atrás.
+  $('menu-body').querySelector('button')?.focus();
+}
+
+function cerrarMenu() {
+  $('menu-lateral').classList.remove('open');
+  $('menu-backdrop').classList.remove('open');
+  $('btn-menu').setAttribute('aria-expanded', 'false');
+}
+
 function armarTabs(sess) {
   const todos = listaModulos().map((m) => ({ id: m.id, label: m.nombre }));
   const propio = getModulo(sess.puntoVenta);
@@ -649,18 +735,19 @@ function armarTabs(sess) {
     inicial = 'cc';
   }
 
-  $('tabs').innerHTML = tabs
-    .map((t) => `<button data-accion="tab" data-tab="${t.id}">${esc(t.label)}</button>`)
-    .join('');
+  tabsActuales = tabs;
+  pintarMenu();
   cambiarTab(inicial);
 }
 
 function cambiarTab(tabId) {
   tabActual = tabId;
   document.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('active'));
-  document.querySelectorAll('#tabs button').forEach((b) => b.classList.remove('active'));
   $(`tab-${tabId}`)?.classList.add('active');
-  document.querySelector(`#tabs button[data-tab="${tabId}"]`)?.classList.add('active');
+  document.querySelectorAll('#menu-body button[data-tab]').forEach((b) =>
+    b.classList.toggle('activo', b.dataset.tab === tabId));
+  // La barra perdió las pestañas, así que tiene que decir dónde estás parado.
+  $('appbar-donde').textContent = tabsActuales.find((t) => t.id === tabId)?.label || '';
   if (tabId === 'mio') renderMiHorario();
   window.scrollTo(0, 0);
 }
@@ -771,30 +858,50 @@ async function hacerPush(el, tarea, exito, repintar) {
   if (repintar && r.ok) setTimeout(pintarPush, 1200);
 }
 
-function abrirConfig() {
-  if (!getSession()) return;
+// ------------------------------------------------------------
+//  CONFIGURACIÓN, POR SECCIONES
+// ------------------------------------------------------------
+// Antes esto era un solo scroll con las ocho secciones apiladas. Partirlo tiene
+// una ventaja que va más allá de lo visual: esta tabla es la única fuente de
+// verdad. El menú se arma a partir de ella, así que no puede aparecer una
+// entrada que no abra nada, ni existir una sección a la que no se llegue.
+//
+// `quien` decide quién la ve, con la misma regla que ya usaba el panel.
+const SECCIONES_CONFIG = {
+  apariencia: {
+    titulo: 'Apariencia',
+    quien: 'todos',
+    html: () => `
+      <div class="tema-sw" role="group" aria-label="Tema">
+        ${[['claro', 'Claro'], ['oscuro', 'Oscuro'], ['sistema', 'Sistema']].map(([v, t]) =>
+          `<button class="${temaElegido() === v ? 'on' : ''}" data-accion="tema" data-tema="${v}">${t}</button>`).join('')}
+      </div>
+      <div class="muted small mt-4 mb-8">Con <b>Sistema</b> sigue lo que tengas configurado en
+        el teléfono o la computadora.</div>`,
+  },
 
-  let html = `
-    <div class="stat-heading">Apariencia</div>
-    <div class="tema-sw" role="group" aria-label="Tema">
-      ${[['claro', 'Claro'], ['oscuro', 'Oscuro'], ['sistema', 'Sistema']].map(([v, t]) =>
-        `<button class="${temaElegido() === v ? 'on' : ''}" data-accion="tema" data-tema="${v}">${t}</button>`).join('')}
-    </div>
-    <div class="muted small mt-4 mb-8">Con <b>Sistema</b> sigue lo que tengas configurado en
-      el teléfono o la computadora.</div>
+  notificaciones: {
+    titulo: 'Notificaciones',
+    quien: 'todos',
+    html: () => '<div id="cfg-push" class="muted small">Revisando…</div>',
+    luego: pintarPush,
+  },
 
-    <hr><div class="stat-heading">Notificaciones</div>
-    <div id="cfg-push" class="muted small">Revisando…</div>
+  clave: {
+    titulo: 'Mi contraseña',
+    quien: 'todos',
+    html: () => `
+      <input class="txt mb-6" id="cfg-actual" type="password" placeholder="Contraseña actual" autocomplete="current-password" />
+      <input class="txt mb-6" id="cfg-nueva" type="password" placeholder="Nueva contraseña" autocomplete="new-password" />
+      <input class="txt mb-8" id="cfg-nueva2" type="password" placeholder="Repetir nueva contraseña" autocomplete="new-password" />
+      <button class="btn-primary" data-accion="cfg-pass">Actualizar</button>
+      <div id="cfg-msg" class="form-msg"></div>`,
+  },
 
-    <hr><div class="stat-heading">Cambiar mi contraseña</div>
-    <input class="txt mb-6" id="cfg-actual" type="password" placeholder="Contraseña actual" autocomplete="current-password" />
-    <input class="txt mb-6" id="cfg-nueva" type="password" placeholder="Nueva contraseña" autocomplete="new-password" />
-    <input class="txt mb-8" id="cfg-nueva2" type="password" placeholder="Repetir nueva contraseña" autocomplete="new-password" />
-    <button class="btn-primary" data-accion="cfg-pass">Actualizar</button>
-    <div id="cfg-msg" class="form-msg"></div>`;
-
-  if (esAdmin()) {
-    html += `<hr><div class="stat-heading">Crear usuario</div>
+  'crear-usuario': {
+    titulo: 'Crear usuario',
+    quien: 'admin',
+    html: () => `
       <div class="alta-form">
         <input class="txt" id="nu-user" placeholder="Usuario (o correo completo)"
                autocapitalize="none" spellcheck="false" />
@@ -812,24 +919,39 @@ function abrirConfig() {
       <div id="nu-msg" class="form-msg"></div>
       <div class="muted small mt-4">Asociá un vendedor para que además vea la pestaña
         <b>Mi horario</b> con sus propios turnos. Sin asociar, ve los dos cronogramas
-        completos, siempre en modo lectura.</div>
+        completos, siempre en modo lectura.</div>`,
+    luego: cargarDesplegableVendedores,
+  },
 
-      <hr><div class="stat-heading">Cronograma</div>
+  cronograma: {
+    titulo: 'Cronograma',
+    quien: 'admin',
+    html: () => `
       <div class="muted small mb-8">${listaModulos().map((m) =>
         `${esc(m.nombre)}: hasta ${m.hasta || '—'} (${diasRestantes(m.hasta)} días)`).join(' · ')}</div>
       <button class="btn-secondary" data-accion="extender">Extender hasta fin del año que viene</button>
       <div class="muted small mt-4">Continúa la rotación vigente sin tocar lo ya cargado.
-      La app lo hace sola cuando quedan menos de ${HORIZONTE_MINIMO_DIAS} días.</div>
+      La app lo hace sola cuando quedan menos de ${HORIZONTE_MINIMO_DIAS} días.</div>`,
+  },
 
-      <hr><div class="stat-heading">Vendedores y ausencias</div>
-      <div id="cfg-vendedores" class="muted small">Cargando…</div>
+  vendedores: {
+    titulo: 'Vendedores y ausencias',
+    quien: 'admin',
+    html: () => '<div id="cfg-vendedores" class="muted small">Cargando…</div>',
+    luego: cargarVendedores,
+  },
 
-      <hr><div class="stat-heading">Usuarios</div>
-      <div id="cfg-usuarios" class="muted small">Cargando…</div>`;
-  }
+  usuarios: {
+    titulo: 'Usuarios',
+    quien: 'admin',
+    html: () => '<div id="cfg-usuarios" class="muted small">Cargando…</div>',
+    luego: cargarUsuarios,
+  },
 
-  if (esSuperadmin()) {
-    html += `<hr><div class="stat-heading">Historial de cambios</div>
+  historial: {
+    titulo: 'Historial de cambios',
+    quien: 'super',
+    html: () => `
       <div class="muted small mb-8">Todo lo que se escribe en la base queda acá, con autor y
         valores. Lo registran triggers, así que no se puede saltear desde la app.</div>
       <div class="hist-filtros">
@@ -850,18 +972,35 @@ function abrirConfig() {
         </select>
       </div>
       <button class="btn-secondary mt-8" data-accion="hist-filtrar">Filtrar</button>
-      <div id="cfg-historial" class="muted small mt-8">Cargando…</div>`;
-  }
+      <div id="cfg-historial" class="muted small mt-8">Cargando…</div>`,
+    luego: cargarHistorial,
+  },
+};
 
-  $('config-body').innerHTML = html;
+/** Las secciones que esta persona puede ver, en orden. */
+function seccionesVisibles() {
+  return Object.entries(SECCIONES_CONFIG)
+    .filter(([, s]) => s.quien === 'todos'
+      || (s.quien === 'admin' && esAdmin())
+      || (s.quien === 'super' && esSuperadmin()))
+    .map(([id, s]) => ({ id, ...s }));
+}
+
+// Cuál está abierta, para poder repintarla sin volver al principio: cambiar el
+// tema redibuja la sección, y tiene que redibujar la que estabas mirando.
+let seccionConfig = 'apariencia';
+
+function abrirConfig(seccion) {
+  if (!getSession()) return;
+  const visibles = seccionesVisibles();
+  // Si piden una sección que esta persona no puede ver, cae en la primera suya.
+  // Vale tanto para un data-seccion viejo como para un rol que cambió.
+  const elegida = visibles.find((s) => s.id === seccion) || visibles[0];
+  seccionConfig = elegida.id;
+  $('modal-config-titulo').textContent = elegida.titulo;
+  $('config-body').innerHTML = elegida.html();
   $('modal-config').classList.add('open');
-  pintarPush();
-  if (esSuperadmin()) cargarHistorial();
-  if (esAdmin()) {
-    cargarUsuarios();
-    cargarVendedores();
-    cargarDesplegableVendedores();
-  }
+  elegida.luego?.();
 }
 
 async function cargarDesplegableVendedores() {
@@ -1280,10 +1419,12 @@ document.addEventListener('click', (ev) => {
 
   switch (accion) {
     case 'login': hacerLogin(); break;
-    case 'logout': logout(); break;
-    case 'tab': cambiarTab(tab); break;
+    case 'logout': cerrarMenu(); logout(); break;
+    case 'abrir-menu': abrirMenu(); break;
+    case 'cerrar-menu': cerrarMenu(); break;
+    case 'tab': cambiarTab(tab); cerrarMenu(); break;
 
-    case 'abrir-config': abrirConfig(); break;
+    case 'abrir-config': abrirConfig(el.dataset.seccion); cerrarMenu(); break;
     case 'cerrar-config': $('modal-config').classList.remove('open'); break;
     case 'cfg-pass': hacerCambioPassConfig(); break;
     case 'push-activar':
@@ -1301,17 +1442,18 @@ document.addEventListener('click', (ev) => {
     case 'pedir-cambio': abrirPedirCambio(iso, turno); break;
     case 'cerrar-cambio': $('modal-cambio').classList.remove('open'); break;
     case 'enviar-cambio': enviarCambio(el); break;
-    case 'abrir-avisos': abrirAvisos(); break;
+    case 'abrir-avisos': abrirAvisos(); cerrarMenu(); break;
     case 'cerrar-avisos': $('modal-avisos').classList.remove('open'); break;
-    case 'abrir-pedidos': abrirPedidos(); break;
+    case 'abrir-pedidos': abrirPedidos(); cerrarMenu(); break;
     case 'cerrar-pedidos': $('modal-pedidos').classList.remove('open'); break;
     case 'pedido-aprobar': resolverPedido(el.dataset.id, true); break;
     case 'pedido-rechazar': resolverPedido(el.dataset.id, false); break;
     case 'pedido-cancelar': hacerCancelarPedido(el.dataset.id); break;
     case 'tema':
       elegirTema(el.dataset.tema);
-      // Se vuelve a dibujar para que el botón activo quede marcado.
-      abrirConfig();
+      // Se vuelve a dibujar para que el botón activo quede marcado, en la
+      // sección que estabas mirando y no en la primera.
+      abrirConfig(seccionConfig);
       break;
     case 'hist-filtrar': cargarHistorial(); break;
     case 'usuario-editar': editandoUid = el.dataset.uid; cargarUsuarios(); break;
@@ -1467,6 +1609,7 @@ document.addEventListener('keydown', (ev) => {
     else if (ev.target.closest('#pass-gate')) hacerCambioObligatorio();
   } else if (ev.key === 'Escape') {
     document.querySelectorAll('.modal-backdrop.open').forEach((m) => m.classList.remove('open'));
+    cerrarMenu();
   }
 });
 

@@ -136,37 +136,150 @@ header.appbar {
   flex-wrap: wrap;
 }
 header .brand { font-weight: 700; font-size: 15px; }
-header .brand .dot { color: var(--accent); }
 
-header nav.tabs { display: flex; gap: 4px; flex: 1; flex-wrap: wrap; }
-header nav.tabs button {
-  background: transparent;
-  border: none;
-  color: var(--muted);
-  padding: 7px 14px;
-  border-radius: 5px;
-  cursor: pointer;
-  font-size: 12px;
-  font-weight: 500;
-  font-family: inherit;
-}
-header nav.tabs button:hover { color: var(--text); background: var(--card); }
-header nav.tabs button.active { background: var(--card); color: var(--text); }
+/* Menú lateral ------------------------------------------------
+   Se despliega del costado y adentro está todo: los cronogramas, la bandeja y
+   cada sección de Configuración. Misma pieza en la computadora y en el
+   teléfono; lo único que cambia es el ancho. */
 
-header .userbox { display: flex; align-items: center; gap: 8px; font-size: 12px; }
-header .userbox .u { color: var(--muted); }
-header .userbox .u b { color: var(--text); }
-header .userbox button {
+.btn-menu {
+  position: relative;
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
   background: transparent;
   border: 1px solid var(--border);
-  color: var(--muted);
-  padding: 5px 10px;
-  border-radius: 4px;
+  border-radius: 7px;
   cursor: pointer;
-  font-size: 11px;
-  font-family: inherit;
+  padding: 0;
 }
-header .userbox button:hover { border-color: var(--accent); color: var(--text); }
+.btn-menu:hover { background: var(--card); }
+/* Las tres rayas, sin imagen: la del medio es el elemento y las otras dos sus
+   pseudo-elementos. */
+.btn-menu-rayas,
+.btn-menu-rayas::before,
+.btn-menu-rayas::after {
+  content: '';
+  display: block;
+  width: 16px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--text);
+  position: absolute;
+  left: 10px;
+}
+.btn-menu-rayas { top: 17px; }
+.btn-menu-rayas::before { top: -5px; left: 0; }
+.btn-menu-rayas::after { top: 5px; left: 0; }
+
+/* El punto que avisa que adentro hay algo sin ver. */
+.menu-punto {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2px solid var(--surface);
+}
+.menu-punto[hidden] { display: none; }
+
+.appbar-donde {
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.menu-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+  z-index: 200;
+}
+.menu-backdrop.open { opacity: 1; pointer-events: auto; }
+
+.menu-lateral {
+  position: fixed;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: min(84vw, 300px);
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  z-index: 201;
+  display: flex;
+  flex-direction: column;
+  transform: translateX(-100%);
+  transition: transform 0.22s ease;
+  overflow-y: auto;
+  /* Que el último ítem no quede debajo de la barra del teléfono. */
+  padding-bottom: env(safe-area-inset-bottom, 0);
+}
+.menu-lateral.open { transform: translateX(0); }
+
+.menu-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.menu-head-txt { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.menu-head-txt b { font-size: 14px; }
+.menu-head-txt span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu-head .close-x { position: static; flex: 0 0 auto; }
+
+.menu-body { padding: 8px 8px 16px; }
+.menu-titulo {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  padding: 14px 10px 6px;
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+  /* 44px es el mínimo táctil razonable; con sólo el padding quedaban en 37 y
+     se erraba el toque. El min-height lo garantiza sin agrandar la letra. */
+  padding: 11px 10px;
+  min-height: 44px;
+  cursor: pointer;
+}
+.menu-item:hover { background: var(--card); }
+.menu-item.activo { background: var(--accent-soft); font-weight: 600; }
+.menu-item.activo span:first-child { color: var(--accent); }
+.menu-item.menu-salir { color: var(--err); margin-top: 6px; }
+
+/* Quien pidió menos movimiento no recibe el deslizamiento. */
+@media (prefers-reduced-motion: reduce) {
+  .menu-lateral, .menu-backdrop { transition: none; }
+}
+
+header .brand .dot { color: var(--accent); }
+
 
 .conn-dot {
   width: 8px;
@@ -615,7 +728,6 @@ hr { border: none; border-top: 1px solid var(--border); margin: 14px 0; }
 
 @media (max-width: 600px) {
   header.appbar { padding: 10px 12px; gap: 10px; }
-  header .userbox .u { display: none; }
 }
 
 /* Alta de usuarios ------------------------------------------ */
@@ -820,7 +932,7 @@ header.appbar {
   padding: 12px 20px;
 }
 header .brand { letter-spacing: -0.01em; }
-header nav.tabs button.active { color: var(--accent); font-weight: 600; }
+.menu-lateral { box-shadow: 0 0 24px rgba(16, 24, 40, 0.12); }
 
 /* Degradés de marca -> azul corporativo plano ----------------- */
 .login-box button.primary,
@@ -912,7 +1024,7 @@ header .brand { display: flex; align-items: center; letter-spacing: -0.01em; }
    una interfaz "que funciona" de una que se siente terminada. */
 .btn-primary, .btn-secondary, .btn-ai,
 input.txt, select.txt, textarea.txt,
-header nav.tabs button, header .userbox button,
+.menu-item, .btn-menu,
 .mio-turno-row .pedir {
   transition: background-color .15s ease, border-color .15s ease,
     box-shadow .15s ease, color .15s ease;
@@ -920,9 +1032,6 @@ header nav.tabs button, header .userbox button,
 
 .btn-primary:hover:not(:disabled) { background: var(--accent-hover); filter: none; }
 .btn-secondary:hover:not(:disabled) { background: var(--card); }
-
-/* La pestaña activa lleva un tinte de marca, no gris neutro. */
-header nav.tabs button.active { background: var(--accent-soft); }
 
 /* Elevación consistente en las superficies flotantes. */
 .modal { box-shadow: var(--sombra-md); }
