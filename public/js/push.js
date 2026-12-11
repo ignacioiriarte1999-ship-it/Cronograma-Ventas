@@ -159,8 +159,10 @@ export function avisar(cuerpo) {
 }
 
 /** El botón "Enviar una prueba": acá sí interesa saber si llegó. */
-export async function probar() {
-  const { data, error } = await sb.functions.invoke('notificar', { body: { tipo: 'prueba' } });
+export async function probar(variante = '') {
+  const { data, error } = await sb.functions.invoke('notificar', {
+    body: { tipo: 'prueba', variante },
+  });
   if (error || data?.error) {
     return { ok: false, error: data?.error || 'No se pudo enviar la prueba.' };
   }

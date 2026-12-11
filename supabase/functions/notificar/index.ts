@@ -79,6 +79,76 @@ const describirTurno = (fecha: string, turno: string) =>
   `${fechaCorta(fecha)} a la ${TURNO_LARGO[turno] ?? turno}`;
 
 // ------------------------------------------------------------
+//  TEXTOS
+// ------------------------------------------------------------
+// Los textos viven acá y no adentro de cada rama, para que el botón "Enviar
+// una prueba" mande exactamente el mismo mensaje que el envío de verdad. Si
+// fueran una copia, la prueba podría pasar con un texto que en el uso real ya
+// cambió, que es justo lo que una prueba tiene que impedir.
+
+const textoBienvenida = () => ({
+  titulo: '¡Listo! Cronogramas ya te avisa',
+  cuerpo: 'Te vamos a avisar acá cuando te cambien un turno y cuando haya novedades de un pedido de intercambio.',
+});
+
+const textoTurno = (suyos: any[]) => ({
+  titulo: suyos.length === 1 ? 'Cambió tu turno' : `Cambiaron ${suyos.length} turnos tuyos`,
+  cuerpo: suyos
+    .map((c: any) => `${c.accion === 'quitado' ? 'Ya no trabajás el' : 'Entrás el'} ${describirTurno(c.fecha, c.turno)}`)
+    .join('. '),
+});
+
+const textoPedidoNuevo = (quien: string, otro: string, p: any) => ({
+  titulo: 'Nuevo pedido de intercambio',
+  cuerpo: `${quien} quiere cambiar su turno del ${describirTurno(p.fecha_pide, p.turno_pide)}`
+    + ` por el de ${otro} del ${describirTurno(p.fecha_recibe, p.turno_recibe)}.`,
+});
+
+const textoPedidoResuelto = (p: any) => {
+  const aprobado = p.estado === 'aprobado';
+  return {
+    titulo: aprobado ? 'Te aprobaron el intercambio' : 'Te rechazaron el intercambio',
+    cuerpo: aprobado
+      ? `Ahora trabajás el ${describirTurno(p.fecha_recibe, p.turno_recibe)} en lugar del ${describirTurno(p.fecha_pide, p.turno_pide)}.`
+      : `Seguís con tu turno del ${describirTurno(p.fecha_pide, p.turno_pide)}.${p.nota_admin ? ` ${p.nota_admin}` : ''}`,
+  };
+};
+
+/**
+ * El texto de cada variante del botón "Enviar una prueba".
+ *
+ * Los datos son inventados, pero el texto lo arman las mismas funciones que
+ * usa el envío real: de mentira son sólo los nombres y las fechas. Las fechas
+ * se calculan sobre hoy para que se lean como una de verdad.
+ */
+function textoDePrueba(variante: string) {
+  const dia = (n: number) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+  const ejemplo = {
+    fecha_pide: dia(4), turno_pide: 'tarde',
+    fecha_recibe: dia(6), turno_recibe: 'manana',
+    nota_admin: 'Ese día ya hay dos cubriendo.',
+  };
+  switch (variante) {
+    case 'turno':
+      return textoTurno([{ accion: 'agregado', fecha: dia(4), turno: 'manana' }]);
+    case 'turnos':
+      return textoTurno([
+        { accion: 'agregado', fecha: dia(4), turno: 'manana' },
+        { accion: 'quitado', fecha: dia(6), turno: 'tarde' },
+        { accion: 'agregado', fecha: dia(9), turno: 'tarde' },
+      ]);
+    case 'pedido':
+      return textoPedidoNuevo('Ortiz', 'De Santis', ejemplo);
+    case 'aprobado':
+      return textoPedidoResuelto({ ...ejemplo, estado: 'aprobado' });
+    case 'rechazado':
+      return textoPedidoResuelto({ ...ejemplo, estado: 'rechazado' });
+    default:
+      return textoBienvenida();
+  }
+}
+
+// ------------------------------------------------------------
 //  ENVÍO
 // ------------------------------------------------------------
 /**
@@ -226,33 +296,14 @@ Deno.serve(async (req) => {
   let cuerpo: any;
   try { cuerpo = await req.json(); } catch { return responder({ error: 'Cuerpo inválido.' }, 400); }
 
-  // ----------------------------------------------------------
-  //  TEMPORAL — BANCO DE PRUEBAS DE AVISOS
-  // ----------------------------------------------------------
-  // Tres de los cuatro avisos excluyen a propósito a quien los dispara: no te
-  // avisan de lo que acabás de hacer vos. Correcto en el uso real, pero hace
-  // imposible verlos uno mismo, y con un solo admin no hay otra persona que
-  // los dispare.
-  //
-  // Con `simular` el aviso va a quien llama en lugar de a los destinatarios
-  // reales. Lo único que cambia es a quién se le manda: el texto lo arma el
-  // mismo código, sale por el mismo canal y deja la misma fila en el
-  // historial. Sólo para admin, porque un vendedor no tiene nada que probar
-  // acá y no hay motivo para darle el permiso.
-  //
-  // ESTO SE SACA cuando termine la prueba del flujo de notificaciones, junto
-  // con la sección "Probar avisos" de Configuración.
-  const simular = cuerpo.simular === true && esAdmin;
-  const aQuien = (reales: string[]) => (simular ? [user.id] : reales);
-
   try {
     // --------------------------------------------------------
     //  PRUEBA — el botón "Enviar una prueba"
     // --------------------------------------------------------
     if (cuerpo.tipo === 'prueba') {
+      // Siempre a quien aprieta el botón, nunca a otro: es una prueba.
       return responder(await enviar(admin, [user.id], {
-        titulo: '¡Listo! Cronogramas ya te avisa',
-        cuerpo: 'Te vamos a avisar acá cuando te cambien un turno y cuando haya novedades de un pedido de intercambio.',
+        ...textoDePrueba(String(cuerpo.variante || '')),
         link: '/',
         tag: `prueba-${Date.now()}`,
       }));
@@ -277,13 +328,10 @@ Deno.serve(async (req) => {
 
       const total = { enviadas: 0, borradas: 0, fallidas: 0 };
       for (const [vendedorId, suyos] of porVendedor) {
-        const destinos = aQuien(await perfilesDeVendedor(admin, vendedorId, user.id));
+        const destinos = await perfilesDeVendedor(admin, vendedorId, user.id);
         if (!destinos.length) continue;
         const r = await enviar(admin, destinos, {
-          titulo: suyos.length === 1 ? 'Cambió tu turno' : `Cambiaron ${suyos.length} turnos tuyos`,
-          cuerpo: suyos
-            .map((c: any) => `${c.accion === 'quitado' ? 'Ya no trabajás el' : 'Entrás el'} ${describirTurno(c.fecha, c.turno)}`)
-            .join('. '),
+          ...textoTurno(suyos),
           link: '/',
           tag: `turno-${vendedorId}`,
         });
@@ -310,21 +358,16 @@ Deno.serve(async (req) => {
         }
         const quien = await nombreVendedor(admin, pedido.vendedor_pide);
         const otro = await nombreVendedor(admin, pedido.vendedor_recibe);
-        return responder(await enviar(admin, aQuien(await perfilesAdmins(admin, user.id)), {
-          titulo: 'Nuevo pedido de intercambio',
-          cuerpo: `${quien} quiere cambiar su turno del ${describirTurno(pedido.fecha_pide, pedido.turno_pide)} por el de ${otro} del ${describirTurno(pedido.fecha_recibe, pedido.turno_recibe)}.`,
+        return responder(await enviar(admin, await perfilesAdmins(admin, user.id), {
+          ...textoPedidoNuevo(quien, otro, pedido),
           link: '/',
           tag: `pedido-${pedido.id}`,
         }));
       }
 
       if (!esAdmin) return responder({ error: 'Sólo un admin resuelve pedidos.' }, 403);
-      const aprobado = pedido.estado === 'aprobado';
-      return responder(await enviar(admin, aQuien([pedido.solicitante].filter((id) => id !== user.id)), {
-        titulo: aprobado ? 'Te aprobaron el intercambio' : 'Te rechazaron el intercambio',
-        cuerpo: aprobado
-          ? `Ahora trabajás el ${describirTurno(pedido.fecha_recibe, pedido.turno_recibe)} en lugar del ${describirTurno(pedido.fecha_pide, pedido.turno_pide)}.`
-          : `Seguís con tu turno del ${describirTurno(pedido.fecha_pide, pedido.turno_pide)}.${pedido.nota_admin ? ` ${pedido.nota_admin}` : ''}`,
+      return responder(await enviar(admin, [pedido.solicitante].filter((id) => id !== user.id), {
+        ...textoPedidoResuelto(pedido),
         link: '/',
         tag: `pedido-${pedido.id}`,
       }));
