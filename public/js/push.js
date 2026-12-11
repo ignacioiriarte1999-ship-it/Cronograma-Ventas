@@ -82,7 +82,11 @@ export async function estadoPush() {
     // Se reafirma para quien tiene la sesión abierta ahora. En la computadora
     // del local la app pasa de mano en mano: sin esto, el dispositivo le
     // seguiría avisando a quien lo usó la semana pasada.
-    await guardar(sub).catch(() => undefined);
+    // Con try/catch y no con .catch(): lo que devuelve sb.rpc() tiene then pero
+    // no catch, no es una promesa. Escrito con .catch esto tiraba un TypeError
+    // acá mismo, justo cuando las notificaciones SÍ estaban activas, y el
+    // panel terminaba diciendo que el navegador no podía mostrarlas.
+    try { await guardar(sub); } catch { /* reafirmar es un lujo, no un requisito */ }
     return 'activas';
   }
   return 'inactivas';

@@ -626,7 +626,17 @@ async function pintarPush() {
   if (!caja) return;
 
   let estado;
-  try { estado = await estadoPush(); } catch (e) { estado = 'sin_soporte'; }
+  try {
+    estado = await estadoPush();
+  } catch (e) {
+    // Un error no es lo mismo que un navegador incapaz. Tratarlos igual hizo
+    // que un bug propio se leyera como "tu Chrome no puede", que es de las
+    // cosas más difíciles de descubrir: el mensaje era creíble y falso.
+    console.error('No se pudo averiguar el estado de las notificaciones:', e);
+    caja.textContent = 'No se pudo consultar el estado de las notificaciones. '
+      + 'Probá recargar la página.';
+    return;
+  }
 
   const PLANOS = {
     sin_config: 'El envío de notificaciones todavía no está configurado.',
