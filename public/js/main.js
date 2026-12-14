@@ -148,6 +148,73 @@ async function iniciarApp(sess) {
   await refrescarPedidos();
   suscribirPedidos(refrescarPedidos);
   await refrescarAvisos();
+  invitarAPush(sess);
+}
+
+// ------------------------------------------------------------
+//  INVITACIÓN A LAS NOTIFICACIONES
+// ------------------------------------------------------------
+// El permiso de notificaciones lo da cada persona en su propio teléfono: no
+// hay forma de activárselas desde el servidor, y el botón vive dentro de
+// Configuración, donde no entra nadie. Sin este empujón, la función existe
+// para los dieciséis y la usa uno.
+//
+// Se muestra una sola vez y no vuelve. Quien diga que no queda sin avisos,
+// que es el precio de no molestar; siempre le queda el botón de Configuración.
+//
+// La marca lleva el id de la persona porque la computadora del local pasa de
+// mano en mano: si fuera una sola por dispositivo, al primero que lo cierre
+// le ahorraría la pregunta a todos los demás.
+const marcaInvitacion = (uid) => `avisoPush:${uid}`;
+
+async function invitarAPush(sess) {
+  if (!sess?.uid || localStorage.getItem(marcaInvitacion(sess.uid))) return;
+
+  let estado;
+  try {
+    estado = await estadoPush();
+  } catch (e) {
+    // Si no se puede averiguar, no se pregunta: más vale callarse que abrir un
+    // cartel que no lleva a ningún lado.
+    console.warn('No se pudo ofrecer las notificaciones:', e);
+    return;
+  }
+  // A quien ya las tiene no se le pregunta, y a quien no puede tampoco: el
+  // navegador no sirve, o ya dijo que no y no vuelve a preguntar.
+  if (estado !== 'inactivas' && estado !== 'ios_instalar') return;
+
+  const cuerpo = $('modal-push-body');
+  const si = $('modal-push-si');
+  if (estado === 'ios_instalar') {
+    cuerpo.innerHTML = `<div class="mb-8">Cronogramas puede avisarte cuando te cambian un
+      turno o se resuelve un pedido de intercambio, aunque tengas la app cerrada.</div>
+      <div class="mb-8">En iPhone hace falta un paso previo:</div>
+      <ol class="mt-4 mb-4">
+        <li>Abrí esta página en <b>Safari</b>.</li>
+        <li>Tocá <b>Compartir</b> (el cuadrado con la flecha) y elegí <b>Agregar a inicio</b>.</li>
+        <li>Abrí Cronogramas desde el ícono nuevo y activalas en Configuración.</li>
+      </ol>`;
+    si.innerHTML = '';
+    // Acá no hay nada que rechazar: leyó unas instrucciones que tiene que
+    // seguir en otro momento. "Ahora no" sonaría a que está diciendo que no.
+    $('modal-push-no').textContent = 'Entendido';
+  } else {
+    cuerpo.innerHTML = `<div class="mb-8">Cronogramas puede avisarte cuando te cambian un
+      turno o se resuelve un pedido de intercambio, aunque tengas la app cerrada.</div>
+      <div class="muted small mb-8">El teléfono te va a pedir permiso. Si no querés,
+      podés activarlas más adelante desde el menú, en Configuración → Notificaciones.</div>
+      <div id="push-msg" class="form-msg"></div>`;
+    si.innerHTML = `<button class="btn-primary" data-accion="push-invitar-si">${icono('campana')}Sí, avisame</button>`;
+    $('modal-push-no').textContent = 'Ahora no';
+  }
+  $('modal-push').classList.add('open');
+}
+
+/** Cierra la invitación y deja la marca: no se vuelve a preguntar. */
+function cerrarInvitacion() {
+  const sess = getSession();
+  if (sess?.uid) localStorage.setItem(marcaInvitacion(sess.uid), '1');
+  $('modal-push').classList.remove('open');
 }
 
 // ------------------------------------------------------------
@@ -1466,6 +1533,13 @@ document.addEventListener('click', (ev) => {
 
     case 'abrir-config': abrirConfig(el.dataset.seccion); cerrarMenu(); break;
     case 'cerrar-config': $('modal-config').classList.remove('open'); break;
+    case 'push-invitar-no': cerrarInvitacion(); break;
+    case 'push-invitar-si':
+      // La marca se pone igual que si dijera que no: si el navegador rechaza
+      // el permiso, insistir no sirve de nada.
+      hacerPush(el, activarPush, '¡Listo! Ya te van a llegar.', false)
+        .then(() => setTimeout(cerrarInvitacion, 1500));
+      break;
     case 'cfg-pass': hacerCambioPassConfig(); break;
     case 'push-activar':
       hacerPush(el, activarPush, 'Listo: los avisos te van a llegar a este dispositivo.', true);
@@ -1653,6 +1727,10 @@ document.addEventListener('keydown', (ev) => {
     if (ev.target.closest('#login-screen')) hacerLogin();
     else if (ev.target.closest('#pass-gate')) hacerCambioObligatorio();
   } else if (ev.key === 'Escape') {
+    // Sacar la invitación por cualquier vía cuenta como respuesta. Si no, el
+    // que la cierra con Escape se la vuelve a encontrar en el próximo ingreso,
+    // y se dijo que se pregunta una sola vez.
+    if ($('modal-push').classList.contains('open')) cerrarInvitacion();
     document.querySelectorAll('.modal-backdrop.open').forEach((m) => m.classList.remove('open'));
     cerrarMenu();
   }
@@ -1678,7 +1756,9 @@ document.addEventListener('change', (ev) => {
 
 document.querySelectorAll('.modal-backdrop').forEach((bd) => {
   bd.addEventListener('click', (ev) => {
-    if (ev.target === bd) bd.classList.remove('open');
+    if (ev.target !== bd) return;
+    if (bd.id === 'modal-push') cerrarInvitacion();
+    else bd.classList.remove('open');
   });
 });
 
