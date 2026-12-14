@@ -8,8 +8,9 @@ import { getModulo, listaModulos } from './modules.js';
 import { INICIO_SEMESTRE, FIN_SEMESTRE } from './config.js';
 import {
   toISO, fromISO, addDays, formatShort, formatLargo, hoyISO, esc,
-  DIAS_LARGOS, MESES_LARGOS, agruparPorSemanaDesde,
+  DIAS_LARGOS, MESES_LARGOS,
 } from './utils.js';
+import { semanas as semanasDe, turnosDe, carga } from './consultas.js';
 
 const pad2 = (n) => String(n).padStart(2, '0');
 
@@ -41,10 +42,6 @@ export function elegirVista(modId, vista) {
 
 /** El domingo de una semana, en ISO. */
 const finDe = (sem) => toISO(addDays(fromISO(sem.lunes), 6));
-
-/** Todas las semanas del cronograma, numeradas de corrido. */
-const semanasDe = (mod) =>
-  agruparPorSemanaDesde(Object.keys(mod.cronograma).sort()).map((s, i) => ({ ...s, n: i + 1 }));
 
 /**
  * La semana que toca mostrar en vista semanal: la que quedó elegida, o la de
@@ -484,20 +481,16 @@ export function renderMiHorario() {
     return;
   }
 
-  const turnos = [];
-  for (const iso of Object.keys(mod.cronograma).sort()) {
-    const c = mod.cronograma[iso];
-    if (!c || c.holiday || c.closed) continue;
-    if (c.manana === vendedor) turnos.push({ iso, turno: 'manana' });
-    if (c.tarde === vendedor) turnos.push({ iso, turno: 'tarde' });
-  }
-
+  const turnos = turnosDe(mod, vendedor);
   const hoy = hoyISO();
   const futuros = turnos.filter((t) => t.iso >= hoy);
   const proximo = futuros[0];
-  const totM = turnos.filter((t) => t.turno === 'manana' && fromISO(t.iso).getDay() !== 6).length;
-  const totT = turnos.filter((t) => t.turno === 'tarde').length;
-  const totS = turnos.filter((t) => t.turno === 'manana' && fromISO(t.iso).getDay() === 6).length;
+
+  // Los totales salen de la misma cuenta que el panel de estadísticas del
+  // admin: un padrón de una persona sola alcanza. Antes esto era un tercer
+  // recorrido aparte, y que el sábado cayera en su propio casillero en los dos
+  // lados de la app dependía de que las dos copias dijeran lo mismo.
+  const { M: totM, T: totT, S: totS } = carga({ cronograma: mod.cronograma, vendedores: [vendedor] })[vendedor];
 
   let html = `<div class="mio-header">
     <h2>${propio ? `Hola, ${esc(nom(vendedor))}` : esc(nom(vendedor))}</h2>

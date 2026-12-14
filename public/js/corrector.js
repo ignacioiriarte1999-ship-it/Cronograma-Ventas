@@ -4,11 +4,10 @@
 // Recorre las semanas, detecta violaciones a las reglas del cronograma y
 // propone (o aplica) los intercambios que las resuelven.
 
-import { fromISO, formatShort, esc, agruparPorSemanaDesde } from './utils.js';
+import { fromISO, formatShort, esc } from './utils.js';
+import { semanas as semanasDe } from './consultas.js';
 
 let pendientes = [];
-
-const semanasDe = (mod) => agruparPorSemanaDesde(Object.keys(mod.cronograma).sort());
 
 /** Las celdas que toca un fix, como lista de cambios. */
 function cambiosDe(autoFix) {

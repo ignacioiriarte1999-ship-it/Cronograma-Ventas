@@ -11,6 +11,7 @@ import { avisar } from './push.js';
 import { esAdmin, getSession } from './auth.js';
 import { esqueletoSemestre, rangoDeFechas, domingoDe, feriadosDelRango } from './periodo.js';
 import { toISO, fromISO, addDays, hoyISO, DIAS_LARGOS } from './utils.js';
+import { carga, firma } from './consultas.js';
 import { definirVisibles } from './alias.js';
 
 const avisarError = (contexto, error) => {
@@ -282,36 +283,17 @@ export function crearModulo(config) {
       return i >= 0 ? `v${i % 12}` : '';
     },
 
+    // Los dos siguientes quedan como métodos porque las reglas de los puntos
+    // de venta los llaman por `this`, pero la cuenta vive en consultas.js:
+    // el módulo ya tiene la forma { cronograma, vendedores } que esa costura
+    // pide, así que se pasa a sí mismo.
+
     firmarSemana(sem) {
-      const p = [];
-      for (const iso of sem.dias) {
-        const c = this.cronograma[iso];
-        if (!c) continue;
-        if (c.holiday) p.push(`${iso}:H`);
-        else if (c.closed) p.push(`${iso}:C`);
-        else p.push(`${iso}:M=${c.manana || '-'}|T=${c.tarde || '-'}`);
-      }
-      return p.join('||');
+      return firma(this, sem);
     },
 
     statsSemana(sem) {
-      const stats = {};
-      for (const v of this.vendedores) stats[v] = { M: 0, T: 0, S: 0, total: 0 };
-      for (const iso of sem.dias) {
-        const c = this.cronograma[iso];
-        if (!c || c.holiday || c.closed) continue;
-        const esSabado = fromISO(iso).getDay() === 6;
-        if (c.manana && stats[c.manana]) {
-          if (esSabado) stats[c.manana].S++;
-          else stats[c.manana].M++;
-          stats[c.manana].total++;
-        }
-        if (c.tarde && stats[c.tarde]) {
-          stats[c.tarde].T++;
-          stats[c.tarde].total++;
-        }
-      }
-      return stats;
+      return carga(this, { dias: sem.dias });
     },
 
     tieneFeriado(sem) {

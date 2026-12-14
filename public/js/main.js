@@ -9,6 +9,7 @@ import {
 } from './auth.js';
 import { MIN_PASS, passInicial, PADRON } from './config.js';
 import { esc, fromISO, formatShort, formatLargo, hoyISO } from './utils.js';
+import { turnosDe } from './consultas.js';
 import { nom, texto } from './alias.js';
 import { getModulo, listaModulos } from './modules.js';
 import {
@@ -507,15 +508,8 @@ function cargarTurnosCompanero(nombre) {
   if (!nombre) { sel.disabled = true; sel.innerHTML = '<option value="">— elegí primero un compañero —</option>'; return; }
 
   const hoy = hoyISO();
-  const suyos = [];
-  for (const iso of Object.keys(mod.cronograma).sort()) {
-    if (iso < hoy) continue;
-    const c = mod.cronograma[iso];
-    if (!c || c.holiday || c.closed) continue;
-    for (const t of ['manana', 'tarde']) {
-      if (c[t] === nombre) suyos.push({ fecha: iso, turno: t });
-    }
-  }
+  const suyos = turnosDe(mod, nombre, { desde: hoy })
+    .map(({ iso, turno }) => ({ fecha: iso, turno }));
   sel.disabled = false;
   sel.innerHTML = suyos.length
     ? '<option value="">— elegí un turno —</option>' + suyos.slice(0, 60).map((t) =>

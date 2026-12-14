@@ -9,6 +9,7 @@
 
 import { sb, traducirDb } from './db.js';
 import { esc, fromISO, formatShort } from './utils.js';
+import { turnosDe, carga, diasDeLaSemana } from './consultas.js';
 import { nom, texto } from './alias.js';
 
 const TURNOS = ['manana', 'tarde'];
@@ -40,36 +41,19 @@ export async function borrarAusencia(id) {
 
 /** Los turnos que el ausente tenía asignados dentro del tramo. */
 export function turnosAfectados(mod, { vendedor, desde, hasta }) {
-  const afectados = [];
-  for (const [iso, celda] of Object.entries(mod.cronograma)) {
-    if (iso < desde || iso > hasta) continue;
-    if (celda.holiday || celda.closed) continue;
-    for (const turno of TURNOS) {
-      if (celda[turno] === vendedor) afectados.push({ iso, turno });
-    }
-  }
-  return afectados.sort((a, b) => (a.iso === b.iso ? a.turno.localeCompare(b.turno) : a.iso.localeCompare(b.iso)));
+  return turnosDe(mod, vendedor, { desde, hasta });
 }
 
-/** Cuántos turnos tiene cada uno en la semana de esa fecha. */
+/**
+ * Cuántos turnos tiene cada uno en la semana de esa fecha.
+ *
+ * Antes esto contaba distinto que el panel que mira el admin: no salteaba el
+ * feriado y se armaba las fechas a mano. Coincidían de casualidad. Ahora el
+ * reemplazo que la app propone y el reparto que el encargado ve en pantalla
+ * salen de la misma cuenta.
+ */
 function cargaDeLaSemana(mod, iso) {
-  const d = fromISO(iso);
-  const lunes = new Date(d);
-  lunes.setDate(lunes.getDate() - ((d.getDay() + 6) % 7));
-  const carga = new Map();
-
-  for (let i = 0; i < 7; i++) {
-    const dia = new Date(lunes);
-    dia.setDate(dia.getDate() + i);
-    const clave = `${dia.getFullYear()}-${String(dia.getMonth() + 1).padStart(2, '0')}-${String(dia.getDate()).padStart(2, '0')}`;
-    const celda = mod.cronograma[clave];
-    if (!celda) continue;
-    for (const turno of TURNOS) {
-      const v = celda[turno];
-      if (v) carga.set(v, (carga.get(v) || 0) + 1);
-    }
-  }
-  return carga;
+  return carga(mod, { dias: diasDeLaSemana(iso) });
 }
 
 /** Quién ya trabaja ese día, en cualquier turno. */
@@ -90,12 +74,12 @@ export function proponerReemplazos(mod, ausencia) {
   const propuestas = [];
 
   for (const { iso, turno } of turnosAfectados(mod, ausencia)) {
-    const carga = cargaDeLaSemana(mod, iso);
+    const cargas = cargaDeLaSemana(mod, iso);
     const ocupados = ocupadosEse(mod, iso);
 
     const candidatos = mod.disponiblesEn(iso)
       .filter((v) => v !== ausencia.vendedor && !ocupados.includes(v))
-      .sort((a, b) => (carga.get(a) || 0) - (carga.get(b) || 0));
+      .sort((a, b) => (cargas[a]?.total || 0) - (cargas[b]?.total || 0));
 
     propuestas.push({ iso, turno, antes: ausencia.vendedor, despues: candidatos[0] || null });
   }
