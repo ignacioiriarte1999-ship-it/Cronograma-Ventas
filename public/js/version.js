@@ -20,6 +20,8 @@
 // nada más que el service worker. main.js cubre el código, styles.css el
 // aspecto, y sw.js la versión de release que el proyecto ya sube a mano en
 // cada publicación.
+import { abierto } from './modales.js';
+
 const RECURSOS = ['/js/main.js', '/css/styles.css', '/sw.js'];
 const CADA = 20 * 60 * 1000; // cada cuánto se pregunta sola
 const ESPERA = 60 * 1000; // no preguntar más seguido que esto
@@ -46,7 +48,7 @@ async function marca() {
 }
 
 function modalAbierto() {
-  return !!document.querySelector('.modal-backdrop.open');
+  return abierto() !== null;
 }
 
 function recordar(valor) {

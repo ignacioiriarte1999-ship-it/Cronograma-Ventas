@@ -13,6 +13,10 @@ import { semanas, diasDeLaSemana, turnosDe, carga, firma } from './consultas.js'
 import { corregirAutomatico } from './corrector.js';
 import { CONFIG_CC, CC_VENDS } from './reglas-cc.js';
 import { CONFIG_LP, LP_VENDS } from './reglas-lp.js';
+import {
+  abrir as abrirModal, cerrar as cerrarModal,
+  cerrarTodos as cerrarTodosLosModales, abierto as modalAbierto,
+} from './modales.js';
 
 // ------------------------------------------------------------
 //  ARMAZÓN
@@ -392,6 +396,115 @@ prueba('reglas: simular un cambio no toca el cronograma de verdad', () => {
   CONFIG_CC.detectarProblemas(estadoCC(copia), SEM_DIC);
   igual(JSON.stringify(real), antes, 'el estado real quedó intacto');
   igual(reglasCC(real), [], 'y sigue sin problemas');
+});
+
+// ------------------------------------------------------------
+//  LA CAPA DE MODALES
+// ------------------------------------------------------------
+// La invariante es "a lo sumo uno abierto". Importa porque los siete modales
+// comparten z-index: con dos abiertos, el que está más abajo en el HTML le
+// come los clics al otro, que queda invisible y sin poder responderse.
+
+function capaDePrueba(ids) {
+  for (const el of document.querySelectorAll('.modal-backdrop')) el.remove();
+  const caja = document.createElement('div');
+  caja.hidden = true;
+  for (const id of ids) {
+    const m = document.createElement('div');
+    m.className = 'modal-backdrop';
+    m.id = id;
+    caja.appendChild(m);
+  }
+  document.body.appendChild(caja);
+  return () => caja.remove();
+}
+const estaAbierto = (id) => document.getElementById(id).classList.contains('open');
+
+prueba('modales: abrir uno cierra el que estaba', () => {
+  const limpiar = capaDePrueba(['uno', 'dos']);
+  try {
+    abrirModal('uno');
+    igual([estaAbierto('uno'), estaAbierto('dos')], [true, false]);
+    abrirModal('dos');
+    igual([estaAbierto('uno'), estaAbierto('dos')], [false, true], 'el primero se fue solo');
+    igual(modalAbierto(), 'dos');
+  } finally { limpiar(); }
+});
+
+prueba('modales: nunca quedan dos abiertos, se abra en el orden que se abra', () => {
+  const limpiar = capaDePrueba(['a', 'b', 'c']);
+  try {
+    for (const id of ['a', 'c', 'b', 'a', 'b']) {
+      abrirModal(id);
+      igual(document.querySelectorAll('.modal-backdrop.open').length, 1, `tras abrir ${id}`);
+    }
+  } finally { limpiar(); }
+});
+
+prueba('modales: alCerrar corre cuando otro modal lo desaloja', () => {
+  const limpiar = capaDePrueba(['uno', 'dos']);
+  try {
+    let veces = 0;
+    abrirModal('uno', { alCerrar: () => { veces++; } });
+    abrirModal('dos');
+    igual(veces, 1, 'se anotó la respuesta sin que nadie se acordara de hacerlo');
+  } finally { limpiar(); }
+});
+
+prueba('modales: alCerrar corre con cerrar() y con cerrarTodos()', () => {
+  const limpiar = capaDePrueba(['uno', 'dos']);
+  try {
+    let a = 0, b = 0;
+    abrirModal('uno', { alCerrar: () => { a++; } });
+    cerrarModal('uno');
+    abrirModal('dos', { alCerrar: () => { b++; } });
+    cerrarTodosLosModales();
+    igual([a, b], [1, 1]);
+  } finally { limpiar(); }
+});
+
+prueba('modales: alCerrar corre una sola vez, aunque se cierre de nuevo', () => {
+  const limpiar = capaDePrueba(['uno']);
+  try {
+    let veces = 0;
+    abrirModal('uno', { alCerrar: () => { veces++; } });
+    cerrarModal('uno');
+    cerrarModal('uno');
+    cerrarTodosLosModales();
+    igual(veces, 1);
+  } finally { limpiar(); }
+});
+
+prueba('modales: un alCerrar que vuelve a pedir cerrar no entra en ciclo', () => {
+  const limpiar = capaDePrueba(['uno']);
+  try {
+    let veces = 0;
+    abrirModal('uno', { alCerrar: () => { veces++; cerrarModal('uno'); } });
+    cerrarModal('uno');
+    igual(veces, 1);
+  } finally { limpiar(); }
+});
+
+prueba('modales: el alCerrar no se arrastra a la próxima vez que se abre', () => {
+  const limpiar = capaDePrueba(['uno']);
+  try {
+    let veces = 0;
+    abrirModal('uno', { alCerrar: () => { veces++; } });
+    cerrarModal('uno');
+    abrirModal('uno');            // esta vez sin alCerrar
+    cerrarModal('uno');
+    igual(veces, 1, 'la invitación no anota una respuesta que no le corresponde');
+  } finally { limpiar(); }
+});
+
+prueba('modales: cerrar uno que no estaba abierto no hace nada', () => {
+  const limpiar = capaDePrueba(['uno']);
+  try {
+    igual(cerrarModal('uno'), false);
+    igual(cerrarModal('no-existe'), false);
+    igual(abrirModal('no-existe'), false, 'abrir uno que no existe tampoco');
+    igual(modalAbierto(), null);
+  } finally { limpiar(); }
 });
 
 // ------------------------------------------------------------

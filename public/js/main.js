@@ -10,6 +10,7 @@ import {
 import { MIN_PASS, passInicial, PADRON } from './config.js';
 import { esc, fromISO, formatShort, formatLargo, hoyISO } from './utils.js';
 import { turnosDe } from './consultas.js';
+import { abrir, cerrar, cerrarTodos } from './modales.js';
 import { nom, texto } from './alias.js';
 import { getModulo, listaModulos } from './modules.js';
 import {
@@ -235,17 +236,19 @@ async function invitarAPush(sess) {
     si.innerHTML = `<button class="btn-primary" data-accion="push-invitar-si">${icono('campana')}Sí, avisame</button>`;
     $('modal-push-no').textContent = 'Ahora no';
   }
-  $('modal-push').classList.add('open');
+  abrir('modal-push', { alCerrar: anotarRespuestaPush });
 }
 
 /**
- * Cierra la invitación y anota que ya se preguntó.
+ * Anota que ya se preguntó. Lo corre la capa de modales cuando la invitación
+ * se cierra, venga de donde venga: el botón, Escape, un clic en el fondo o
+ * cualquier otro modal que se abra encima.
  *
  * En iPhone se anota la fecha, no un "listo": todavía no pudo activarlas, así
  * que mañana se le vuelve a ofrecer. En todo lo demás cerrar es una respuesta
  * y no se vuelve a preguntar nunca.
  */
-function cerrarInvitacion() {
+function anotarRespuestaPush() {
   const sess = getSession();
   if (sess?.uid) {
     if (estadoInvitado === 'ios_instalar') {
@@ -255,8 +258,9 @@ function cerrarInvitacion() {
     }
   }
   estadoInvitado = null;
-  $('modal-push').classList.remove('open');
 }
+
+const cerrarInvitacion = () => cerrar('modal-push');
 
 // ------------------------------------------------------------
 //  EXTENSIÓN AUTOMÁTICA
@@ -298,7 +302,7 @@ function mostrarAvisoExtension(hechos) {
     Faltan los <b>no laborables con fines turísticos</b> y los traslados, que el Gobierno fija por
     decreto: agregalos desde el panel de feriados cuando se publiquen.</div>
     <div class="muted small mt-12">Revisá las semanas nuevas antes de comunicarlas.</div>`;
-  $('modal-ia').classList.add('open');
+  abrir('modal-ia');
 }
 
 async function hacerExtender(btn) {
@@ -315,7 +319,7 @@ async function hacerExtender(btn) {
   }
   btn.disabled = false;
   btn.textContent = 'Extender hasta fin del año que viene';
-  $('modal-config').classList.remove('open');
+  cerrar('modal-config');
   if (!hechos.length) {
     alert('No hubo nada que extender: ambos cronogramas ya llegan hasta ' + objetivo + '.');
     return;
@@ -342,7 +346,11 @@ async function ofrecerFeriadosDelAnioNuevo(objetivo) {
     const nuevos = nuevosPara(mod, feriados);
     if (!nuevos.length) continue;
     mostrarPrevioFeriados(mod, nuevos, fuente, `${anio}`);
-    return;   // uno por vez: dos modales encimados no se pueden responder
+    // Uno por vez, y el resto en el próximo ingreso. No es un rodeo por cómo
+    // se apilan los modales —de eso ahora se ocupa la capa—, es que al admin
+    // se le hace una pregunta a la vez: seguir el bucle abriría el segundo
+    // encima del primero y los feriados de éste se perderían sin que los vea.
+    return;
   }
 }
 
@@ -401,7 +409,7 @@ function htmlAviso(a) {
 }
 
 async function abrirAvisos() {
-  $('modal-avisos').classList.add('open');
+  abrir('modal-avisos');
   $('avisos-body').innerHTML = '<div class="muted small">Cargando…</div>';
   try {
     const avisos = await listarAvisos({ limite: 50 });
@@ -497,7 +505,7 @@ function abrirPedirCambio(iso, turno) {
         placeholder="Por ejemplo: tengo turno médico"></textarea>
     </div>
     <div id="cb-msg" class="form-msg"></div>`;
-  $('modal-cambio').classList.add('open');
+  abrir('modal-cambio');
 }
 
 /** Carga los turnos futuros del compañero elegido. */
@@ -538,7 +546,7 @@ async function enviarCambio(btn) {
       vendedorSuyoId: mod._idPorNombre.get(nombre),
       motivo: $('cb-motivo').value.trim(),
     });
-    $('modal-cambio').classList.remove('open');
+    cerrar('modal-cambio');
     await refrescarPedidos();
     alert('Pedido enviado. Te avisamos cuando el administrador lo resuelva.');
   } catch (e) {
@@ -549,7 +557,7 @@ async function enviarCambio(btn) {
 }
 
 async function abrirPedidos() {
-  $('modal-pedidos').classList.add('open');
+  abrir('modal-pedidos');
   $('pedidos-body').innerHTML = '<div class="muted small">Cargando…</div>';
   try {
     const pedidos = await listarPedidos({ limite: 40 });
@@ -1140,7 +1148,7 @@ function abrirConfig(seccion) {
   seccionConfig = elegida.id;
   $('modal-config-titulo').textContent = elegida.titulo;
   $('config-body').innerHTML = elegida.html();
-  $('modal-config').classList.add('open');
+  abrir('modal-config');
   elegida.luego?.();
 }
 
@@ -1349,10 +1357,6 @@ async function hacerCrearAusencia(mod) {
 
   // La ausencia queda cargada, pero el cronograma no se toca solo: se le
   // muestran al admin los turnos que quedan descubiertos y él decide.
-  //
-  // Configuración se cierra primero: los dos modales comparten capa y el de
-  // reemplazos quedaba detrás, invisible.
-  $('modal-config').classList.remove('open');
   const ausencia = { vendedor, desde, hasta, tipo };
   mostrarReemplazos(mod, ausencia, proponerReemplazos(mod, ausencia));
 }
@@ -1566,7 +1570,7 @@ document.addEventListener('click', (ev) => {
     case 'tab': cambiarTab(tab); cerrarMenu(); break;
 
     case 'abrir-config': abrirConfig(el.dataset.seccion); cerrarMenu(); break;
-    case 'cerrar-config': $('modal-config').classList.remove('open'); break;
+    case 'cerrar-config': cerrar('modal-config'); break;
     case 'push-invitar-no': cerrarInvitacion(); break;
     case 'push-invitar-si':
       // La marca se pone igual que si dijera que no: si el navegador rechaza
@@ -1593,12 +1597,12 @@ document.addEventListener('click', (ev) => {
     case 'crear-usuario': hacerCrearUsuario(el); break;
     case 'extender': hacerExtender(el); break;
     case 'pedir-cambio': abrirPedirCambio(iso, turno); break;
-    case 'cerrar-cambio': $('modal-cambio').classList.remove('open'); break;
+    case 'cerrar-cambio': cerrar('modal-cambio'); break;
     case 'enviar-cambio': enviarCambio(el); break;
     case 'abrir-avisos': abrirAvisos(); cerrarMenu(); break;
-    case 'cerrar-avisos': $('modal-avisos').classList.remove('open'); break;
+    case 'cerrar-avisos': cerrar('modal-avisos'); break;
     case 'abrir-pedidos': abrirPedidos(); cerrarMenu(); break;
-    case 'cerrar-pedidos': $('modal-pedidos').classList.remove('open'); break;
+    case 'cerrar-pedidos': cerrar('modal-pedidos'); break;
     case 'pedido-aprobar': resolverPedido(el.dataset.id, true); break;
     case 'pedido-rechazar': resolverPedido(el.dataset.id, false); break;
     case 'pedido-cancelar': hacerCancelarPedido(el.dataset.id); break;
@@ -1655,8 +1659,8 @@ document.addEventListener('click', (ev) => {
     case 'fix-rechazar': rechazarFix(Number(i)); break;
     case 'fix-aplicar-todas': aplicarTodas(); break;
     case 'fix-rechazar-todas': rechazarTodas(); break;
-    case 'cerrar-fixes': $('modal-fixes').classList.remove('open'); break;
-    case 'cerrar-ia': $('modal-ia').classList.remove('open'); break;
+    case 'cerrar-fixes': cerrar('modal-fixes'); break;
+    case 'cerrar-ia': cerrar('modal-ia'); break;
     default: break;
   }
 });
@@ -1705,7 +1709,7 @@ function mostrarPrevioFeriados(mod, nuevos, fuente, etiqueta) {
   if (!nuevos.length) {
     $('modal-ia-body').innerHTML = `${aviso}<div class="info-box">No hay feriados nuevos para cargar:
       los que devuelve la fuente ya están en el panel, o caen fuera del cronograma.</div>`;
-    $('modal-ia').classList.add('open');
+    abrir('modal-ia');
     return;
   }
 
@@ -1733,7 +1737,7 @@ function mostrarPrevioFeriados(mod, nuevos, fuente, etiqueta) {
       <button class="btn-secondary" data-accion="cerrar-ia">Cancelar</button>
     </div>`;
 
-  $('modal-ia').classList.add('open');
+  abrir('modal-ia');
 }
 
 async function confirmarFeriados() {
@@ -1742,7 +1746,7 @@ async function confirmarFeriados() {
   feriadosPendientes = null;
 
   for (const f of nuevos) await mod.agregarFeriado(f.iso, f.motivo);
-  $('modal-ia').classList.remove('open');
+  cerrar('modal-ia');
   renderCronograma(mod);
   alert(`${nuevos.length} feriado(s) cargado(s).`);
 }
@@ -1761,11 +1765,9 @@ document.addEventListener('keydown', (ev) => {
     if (ev.target.closest('#login-screen')) hacerLogin();
     else if (ev.target.closest('#pass-gate')) hacerCambioObligatorio();
   } else if (ev.key === 'Escape') {
-    // Sacar la invitación por cualquier vía cuenta como respuesta. Si no, el
-    // que la cierra con Escape se la vuelve a encontrar en el próximo ingreso,
-    // y se dijo que se pregunta una sola vez.
-    if ($('modal-push').classList.contains('open')) cerrarInvitacion();
-    document.querySelectorAll('.modal-backdrop.open').forEach((m) => m.classList.remove('open'));
+    // No hay que acordarse de anotar la respuesta de la invitación: la capa
+    // corre su alCerrar salga por donde salga.
+    cerrarTodos();
     cerrarMenu();
   }
 });
@@ -1790,9 +1792,7 @@ document.addEventListener('change', (ev) => {
 
 document.querySelectorAll('.modal-backdrop').forEach((bd) => {
   bd.addEventListener('click', (ev) => {
-    if (ev.target !== bd) return;
-    if (bd.id === 'modal-push') cerrarInvitacion();
-    else bd.classList.remove('open');
+    if (ev.target === bd) cerrar(bd.id);
   });
 });
 

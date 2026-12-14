@@ -6,6 +6,7 @@
 
 import { fromISO, formatShort, esc } from './utils.js';
 import { semanas as semanasDe } from './consultas.js';
+import { abrir } from './modales.js';
 
 let pendientes = [];
 
@@ -109,7 +110,7 @@ function mostrarModal(fixes, revisadas, salteadas) {
     </div>`;
   }).join('');
 
-  document.getElementById('modal-fixes').classList.add('open');
+  abrir('modal-fixes');
 }
 
 export async function aplicarFix(i) {
@@ -240,5 +241,5 @@ function mostrarResumen(stats) {
     <div class="stat-row"><span class="lbl">Pendientes de resolver a mano</span><span class="val warn-txt">${stats.sinFix}</span></div>
     ${stats.oscilacion ? '<div class="warn-box mt-10">⚠️ Se detectó una oscilación: la misma configuración se repitió. Se cortó para no entrar en loop; revisá esas semanas a mano.</div>' : ''}
     <div class="muted small mt-12">Mirá el historial en el panel lateral para ver el detalle de cada corrección.</div>`;
-  document.getElementById('modal-ia').classList.add('open');
+  abrir('modal-ia');
 }

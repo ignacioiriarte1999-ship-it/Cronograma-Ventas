@@ -10,6 +10,7 @@
 import { sb, traducirDb } from './db.js';
 import { esc, fromISO, formatShort } from './utils.js';
 import { turnosDe, carga, diasDeLaSemana } from './consultas.js';
+import { abrir } from './modales.js';
 import { nom, texto } from './alias.js';
 
 const TURNOS = ['manana', 'tarde'];
@@ -103,7 +104,7 @@ export function mostrarReemplazos(mod, ausencia, propuestas) {
 
   titulo.textContent = `Turnos afectados por la ausencia de ${nom(ausencia.vendedor)}`;
   pintar();
-  document.getElementById('modal-ia').classList.add('open');
+  abrir('modal-ia');
 }
 
 function pintar() {
