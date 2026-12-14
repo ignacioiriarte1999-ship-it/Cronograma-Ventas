@@ -10,20 +10,17 @@
 // forma del módulo, no la falta de una herramienta.
 
 import { semanas, diasDeLaSemana, turnosDe, carga, firma } from './consultas.js';
+import { corregirAutomatico } from './corrector.js';
 
 // ------------------------------------------------------------
 //  ARMAZÓN
 // ------------------------------------------------------------
 
-const resultados = [];
+const casos = [];
 
+/** Registra una prueba. Puede ser async: corren todas al final, en orden. */
 function prueba(nombre, fn) {
-  try {
-    fn();
-    resultados.push({ nombre, ok: true });
-  } catch (e) {
-    resultados.push({ nombre, ok: false, detalle: e.message });
-  }
+  casos.push({ nombre, fn });
 }
 
 function igual(obtenido, esperado, que = '') {
@@ -190,8 +187,123 @@ prueba('firma: dos armados iguales dan la misma huella, y uno distinto no', () =
 });
 
 // ------------------------------------------------------------
-//  PINTAR
+//  CORRECTOR AUTOMÁTICO
 // ------------------------------------------------------------
+// El corrector entra acá porque importa sólo utils y consultas: no toca la
+// base ni la sesión.
+//
+// Lo que se prueba es que no se saltee la costura de escritura. Durante un
+// tiempo el bucle mutó el cronograma por su cuenta y recién después llamó a
+// aplicarCambios, que decide a quién avisarle comparando cada cambio contra
+// lo que hay en memoria. Como ya encontraba puesto el valor nuevo, descartaba
+// todos los avisos: la corrección automática le sacaba el turno a alguien y
+// se lo daba a otro sin que ninguno se enterara.
+
+function modDePrueba() {
+  const cronograma = {};
+  for (const d of ['07', '08', '09', '10', '11', '12', '13']) {
+    cronograma[`2026-12-${d}`] = celda({ manana: 'ana', tarde: 'ana' });  // ana, duplicada
+  }
+  const visto = { cambios: [], previos: [], avisos: [], historial: 0 };
+  const mod = {
+    cronograma,
+    vendedores: ['ana', 'beto'],
+    _idPorNombre: new Map([['ana', 'u1'], ['beto', 'u2']]),
+
+    /** Una regla sola: nadie puede estar en los dos turnos del mismo día. */
+    detectarProblemas(sem) {
+      const ps = [];
+      for (const iso of sem.dias) {
+        const c = this.cronograma[iso];
+        if (c && c.manana && c.manana === c.tarde) {
+          ps.push({
+            regla: 'B-duplicado',
+            descripcion: `duplicado el ${iso}`,
+            autoFix: { iso, turno: 'tarde', antes: c.tarde, despues: 'beto' },
+          });
+        }
+      }
+      return ps;
+    },
+
+    /** La parte de schedule.js que decide los avisos, copiada tal cual. */
+    async aplicarCambios(cambios, { notificar = true } = {}) {
+      const previos = cambios.map(({ iso, turno }) => this.cronograma[iso]?.[turno] ?? null);
+      for (const { iso, turno, vendedor } of cambios) {
+        if (this.cronograma[iso]) this.cronograma[iso][turno] = vendedor;
+      }
+      visto.cambios = cambios;
+      visto.previos = previos;
+      if (!notificar) return true;
+      const id = (n) => this._idPorNombre.get(n);
+      cambios.forEach(({ iso, turno, vendedor }, i) => {
+        const previo = previos[i];
+        if (previo === vendedor) return;
+        if (previo && id(previo)) visto.avisos.push(`${previo} quitado ${iso} ${turno}`);
+        if (vendedor && id(vendedor)) visto.avisos.push(`${vendedor} asignado ${iso} ${turno}`);
+      });
+      return true;
+    },
+
+    async registrarHistorial(entradas) { visto.historial = entradas.length; },
+    onCambio() {},
+  };
+  return { mod, visto };
+}
+
+prueba('corrector: corrige los siete días y deja el cronograma bien', async () => {
+  const { mod, visto } = modDePrueba();
+  await corregirAutomatico(mod);
+  igual(visto.cambios.length, 7, 'turnos corregidos');
+  igual(Object.values(mod.cronograma).every((c) => c.manana === 'ana' && c.tarde === 'beto'), true,
+    'todos los días quedaron con ana a la mañana y beto a la tarde');
+});
+
+prueba('corrector: aplicarCambios ve lo que había antes, no lo que el corrector dejó', () => {
+  // Ésta es la que falla si el bucle vuelve a mutar el cronograma en vivo:
+  // ahí los previos serían todos 'beto', o sea el valor nuevo.
+  const { mod, visto } = modDePrueba();
+  return corregirAutomatico(mod).then(() => {
+    igual(visto.previos, Array(7).fill('ana'));
+  });
+});
+
+prueba('corrector: le avisa al que pierde el turno y al que lo gana', async () => {
+  const { mod, visto } = modDePrueba();
+  await corregirAutomatico(mod);
+  igual(visto.avisos.length, 14, 'siete que salen y siete que entran');
+  igual(visto.avisos.slice(0, 2), ['ana quitado 2026-12-07 tarde', 'beto asignado 2026-12-07 tarde']);
+});
+
+prueba('corrector: deja una entrada de historial por corrección', async () => {
+  const { mod, visto } = modDePrueba();
+  await corregirAutomatico(mod);
+  igual(visto.historial, 7);
+});
+
+prueba('corrector: si no hay nada que corregir, no toca ni escribe nada', async () => {
+  const { mod, visto } = modDePrueba();
+  for (const iso of Object.keys(mod.cronograma)) mod.cronograma[iso].tarde = 'beto';
+  const antes = JSON.stringify(mod.cronograma);
+  await corregirAutomatico(mod);
+  igual(visto.cambios.length, 0, 'no se escribió nada');
+  igual(visto.avisos.length, 0, 'no se avisó nada');
+  igual(JSON.stringify(mod.cronograma), antes, 'el cronograma quedó igual');
+});
+
+// ------------------------------------------------------------
+//  CORRER Y PINTAR
+// ------------------------------------------------------------
+
+const resultados = [];
+for (const { nombre, fn } of casos) {
+  try {
+    await fn();
+    resultados.push({ nombre, ok: true });
+  } catch (e) {
+    resultados.push({ nombre, ok: false, detalle: e.message });
+  }
+}
 
 const fallaron = resultados.filter((r) => !r.ok);
 const cont = document.getElementById('resultados');

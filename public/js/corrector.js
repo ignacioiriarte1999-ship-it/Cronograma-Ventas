@@ -153,8 +153,9 @@ export async function rechazarTodas() {
 // fixes automáticos. Corta si vuelve a ver un estado ya visitado, porque eso
 // significa que dos reglas se están pisando y el ciclo no converge.
 //
-// El bucle trabaja sólo en memoria y recién al final escribe todo junto: si
-// guardara fix por fix, una corrección de 40 pasos serían 40 viajes a la base.
+// El bucle trabaja sobre una copia y recién al final escribe todo junto: si
+// guardara fix por fix, una corrección de 40 pasos serían 40 viajes a la base
+// y 40 tandas de notificaciones.
 
 const PRIORIDAD = [
   'D-cierre', 'A-imbaud-T', 'A-imbaud-M', 'A-imbaud-total',
@@ -173,17 +174,33 @@ export async function corregirAutomatico(mod) {
   const registros = [];
   const MAX = 200;
 
+  // El bucle corre sobre una copia y no toca el cronograma de verdad: el
+  // único que lo escribe es aplicarCambios, al final.
+  //
+  // Antes mutaba `mod.cronograma` directo. Eso parecía inocente porque el
+  // resultado final quedaba igual, pero rompía los avisos: aplicarCambios
+  // decide a quién avisarle comparando el cambio contra lo que hay en
+  // memoria, y para cuando corría ya encontraba puesto el valor nuevo. Como
+  // descarta los cambios donde el anterior es igual al nuevo, no avisaba
+  // nada. Una corrección automática le sacaba el turno a alguien y se lo daba
+  // a otro sin que ninguno de los dos se enterara.
+  const copia = {};
+  for (const [iso, c] of Object.entries(mod.cronograma)) copia[iso] = { ...c };
+  const sim = { ...mod, cronograma: copia };
+
   for (let iter = 0; iter < MAX; iter++) {
     stats.iters++;
 
-    const firma = JSON.stringify(mod.cronograma);
+    const firma = JSON.stringify(copia);
     if (vistos.has(firma)) { stats.oscilacion = true; break; }
     vistos.add(firma);
 
-    const semanas = semanasDe(mod);
+    const semanas = semanasDe(sim);
     const problemas = [];
     for (let si = 0; si < semanas.length; si++) {
-      for (const p of mod.detectarProblemas(semanas[si], si)) problemas.push(p);
+      // Las reglas leen el cronograma por `this`, así que hay que atarlas a
+      // la copia. Sólo leen: todo lo que escribe vive en `generar`.
+      for (const p of mod.detectarProblemas.call(sim, semanas[si], si)) problemas.push(p);
     }
     if (problemas.length === 0) break;
 
@@ -195,9 +212,9 @@ export async function corregirAutomatico(mod) {
     }
 
     const af = siguiente.autoFix;
-    const antes = mod.cronograma[af.iso][af.turno];
+    const antes = copia[af.iso][af.turno];
     for (const c of cambiosDe(af)) {
-      mod.cronograma[c.iso][c.turno] = c.vendedor;
+      copia[c.iso][c.turno] = c.vendedor;
       netos.set(`${c.iso}|${c.turno}`, c.vendedor);
     }
     registros.push(registroDe(siguiente, antes, ' (auto)'));
