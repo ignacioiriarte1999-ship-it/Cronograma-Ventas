@@ -151,11 +151,15 @@ export function revisarImpacto(mod, pedido) {
 
   const semanas = agruparPorSemanaDesde(Object.keys(copia).sort());
   const afectadas = semanas.filter((s) => s.dias.includes(pide.fecha) || s.dias.includes(recibe.fecha));
-  const simulado = { ...mod, cronograma: copia };
+
+  // Las reglas piden datos, así que el "qué pasaría si" es un objeto de dos
+  // claves. Antes había que clonar el módulo entero con spread —arrastrando
+  // el canal, el índice de nombres y todos los métodos— para cambiarle uno.
+  const simulado = { cronograma: copia, vendedores: mod.vendedores };
 
   for (const sem of afectadas) {
     const antes = mod.detectarProblemas(sem).map((p) => p.descripcion);
-    const despues = mod.detectarProblemas.call(simulado, sem).map((p) => p.descripcion);
+    const despues = mod.detectarProblemas(sem, simulado).map((p) => p.descripcion);
     for (const d of despues) if (!antes.includes(d)) problemas.push(d);
   }
   return problemas;

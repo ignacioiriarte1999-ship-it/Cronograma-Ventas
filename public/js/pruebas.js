@@ -11,6 +11,8 @@
 
 import { semanas, diasDeLaSemana, turnosDe, carga, firma } from './consultas.js';
 import { corregirAutomatico } from './corrector.js';
+import { CONFIG_CC, CC_VENDS } from './reglas-cc.js';
+import { CONFIG_LP, LP_VENDS } from './reglas-lp.js';
 
 // ------------------------------------------------------------
 //  ARMAZÓN
@@ -211,10 +213,10 @@ function modDePrueba() {
     _idPorNombre: new Map([['ana', 'u1'], ['beto', 'u2']]),
 
     /** Una regla sola: nadie puede estar en los dos turnos del mismo día. */
-    detectarProblemas(sem) {
+    detectarProblemas(sem, estado = this) {
       const ps = [];
       for (const iso of sem.dias) {
-        const c = this.cronograma[iso];
+        const c = estado.cronograma[iso];
         if (c && c.manana && c.manana === c.tarde) {
           ps.push({
             regla: 'B-duplicado',
@@ -289,6 +291,107 @@ prueba('corrector: si no hay nada que corregir, no toca ni escribe nada', async 
   igual(visto.cambios.length, 0, 'no se escribió nada');
   igual(visto.avisos.length, 0, 'no se avisó nada');
   igual(JSON.stringify(mod.cronograma), antes, 'el cronograma quedó igual');
+});
+
+// ------------------------------------------------------------
+//  REGLAS DE LOS PUNTOS DE VENTA
+// ------------------------------------------------------------
+// Las reglas de negocio ahora son funciones de datos a datos: reciben un
+// { cronograma, vendedores } y devuelven la lista de problemas. Antes se
+// comunicaban por `this`, y por eso no había forma de ejercitarlas sin armar
+// un módulo entero. Son el código más delicado de la app y hasta hoy no tenían
+// una sola prueba.
+
+const SEM_DIC = {
+  lunes: '2026-12-07',
+  dias: ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10',
+    '2026-12-11', '2026-12-12', '2026-12-13'],
+};
+
+/** Una semana que cumple todas las reglas de ContacCenter. */
+function semanaBuenaCC() {
+  return {
+    '2026-12-07': celda({ manana: 'Imbaud',    tarde: 'Ortiz' }),
+    '2026-12-08': celda({ manana: 'Ortiz',     tarde: 'De Santis' }),
+    '2026-12-09': celda({ manana: 'De Santis', tarde: 'Ortiz' }),
+    '2026-12-10': celda({ manana: 'Ortiz',     tarde: 'De Santis' }),
+    '2026-12-11': celda({ manana: 'De Santis', tarde: 'Imbaud' }),
+    '2026-12-12': celda({ manana: 'Imbaud' }),            // sábado: sólo mañana
+    '2026-12-13': celda({ closed: true }),                // domingo
+  };
+}
+const estadoCC = (cronograma) => ({ cronograma, vendedores: CC_VENDS });
+const reglasCC = (cronograma) => CONFIG_CC.detectarProblemas(estadoCC(cronograma), SEM_DIC).map((p) => p.regla);
+
+prueba('reglas CC: una semana bien armada no tiene ningún problema', () => {
+  igual(reglasCC(semanaBuenaCC()), []);
+});
+
+prueba('reglas CC: Imbaud con dos tardes rompe la cuenta de turnos', () => {
+  const c = semanaBuenaCC();
+  c['2026-12-09'].tarde = 'Imbaud';          // le saca una tarde a Ortiz
+  const reglas = reglasCC(c);
+  igual(reglas.includes('A-imbaud-total'), true, 'Imbaud pasa a tener 4 turnos');
+  igual(reglas.includes('A-imbaud-T'), true, 'y 2 tardes en vez de 1');
+  igual(reglas.includes('B-total-ortiz'), true, 'Ortiz queda en 3');
+});
+
+prueba('reglas CC: el sábado sin nadie a la mañana se detecta', () => {
+  const c = semanaBuenaCC();
+  c['2026-12-12'].manana = null;
+  igual(reglasCC(c).includes('C-sabado-vacio'), true);
+});
+
+prueba('reglas CC: con feriado en la semana las reglas se relajan', () => {
+  const c = semanaBuenaCC();
+  c['2026-12-09'] = celda({ holiday: true });   // rompe los totales, pero es feriado
+  igual(reglasCC(c), []);
+});
+
+prueba('reglas CC: quien cerró el sábado tiene que abrir el lunes', () => {
+  const c = semanaBuenaCC();
+  c['2026-12-05'] = celda({ manana: 'Ortiz' }); // sábado anterior: cerró Ortiz
+  const problemas = CONFIG_CC.detectarProblemas(estadoCC(c), SEM_DIC);
+  const d = problemas.find((p) => p.regla === 'D-cierre');
+  igual(Boolean(d), true, 'el lunes abre Imbaud, no Ortiz');
+  igual(d.autoFix.despues, 'Ortiz', 'propone poner a Ortiz en la mañana');
+  igual(d.autoFix.swapPar.despues, 'Imbaud', 'y a Imbaud en la tarde');
+});
+
+prueba('reglas CC: las semanas verificadas a mano no se cuestionan', () => {
+  const sem = { lunes: '2026-08-03', dias: ['2026-08-03'] };
+  const c = { '2026-08-03': celda({ manana: 'Imbaud', tarde: 'Imbaud' }) };
+  igual(CONFIG_CC.detectarProblemas(estadoCC(c), sem), []);
+});
+
+prueba('reglas LP: nadie puede tener dos turnos en la misma semana', () => {
+  const c = {
+    '2026-12-07': celda({ manana: 'Diaz', tarde: 'Erazo' }),
+    '2026-12-08': celda({ manana: 'Diaz', tarde: 'Juarez' }),   // Diaz repetido
+  };
+  const sem = { lunes: '2026-12-07', dias: ['2026-12-07', '2026-12-08'] };
+  const reglas = CONFIG_LP.detectarProblemas({ cronograma: c, vendedores: LP_VENDS }, sem)
+    .map((p) => p.regla);
+  igual(reglas.includes('B-duplicado'), true);
+});
+
+prueba('reglas LP: un nombre que no está en el padrón se marca como typo', () => {
+  const c = { '2026-12-07': celda({ manana: 'Díaz', tarde: 'Erazo' }) };  // con tilde
+  const sem = { lunes: '2026-12-07', dias: ['2026-12-07'] };
+  const reglas = CONFIG_LP.detectarProblemas({ cronograma: c, vendedores: LP_VENDS }, sem)
+    .map((p) => p.regla);
+  igual(reglas.includes('C-typo'), true);
+});
+
+prueba('reglas: simular un cambio no toca el cronograma de verdad', () => {
+  const real = semanaBuenaCC();
+  const copia = {};
+  for (const [iso, c] of Object.entries(real)) copia[iso] = { ...c };
+  copia['2026-12-09'].tarde = 'Imbaud';
+  const antes = JSON.stringify(real);
+  CONFIG_CC.detectarProblemas(estadoCC(copia), SEM_DIC);
+  igual(JSON.stringify(real), antes, 'el estado real quedó intacto');
+  igual(reglasCC(real), [], 'y sigue sin problemas');
 });
 
 // ------------------------------------------------------------

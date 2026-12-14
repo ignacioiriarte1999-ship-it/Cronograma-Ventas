@@ -321,7 +321,7 @@ function htmlSemanas(mod, semanas, editable, ctx) {
     const lunes = fromISO(sem.lunes);
     const domingo = addDays(lunes, 6);
     const rango = `${pad2(lunes.getDate())}/${pad2(lunes.getMonth() + 1)} al ${pad2(domingo.getDate())}/${pad2(domingo.getMonth() + 1)}`;
-    const problemas = mod.detectarProblemas(sem, si);
+    const problemas = mod.detectarProblemas(sem);
     const esSemanaActual = hoy >= sem.lunes && hoy <= toISO(domingo);
 
     let badges = '';

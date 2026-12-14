@@ -19,6 +19,7 @@
 
 import { esqueletoSemestre, lunesDe } from './periodo.js';
 import { toISO, fromISO, addDays, formatShort, agruparPorSemanaDesde } from './utils.js';
+import { carga, tieneFeriado } from './consultas.js';
 
 export const CC_VENDS = ['Imbaud', 'Ortiz', 'De Santis'];
 
@@ -176,7 +177,7 @@ function generar(feriados = {}, desde, hasta, mediosDias = {}) {
 }
 
 /** Busca un swap M↔T del mismo día para devolverle a Imbaud el 2M+1T. */
-function fixImbaudMT(sem, stats) {
+function fixImbaudMT(estado, sem, stats) {
   const objetivo = stats.Imbaud.M > 2 && stats.Imbaud.T === 0 ? 'manana'
     : stats.Imbaud.M < 2 && stats.Imbaud.T > 0 ? 'tarde'
       : null;
@@ -184,7 +185,7 @@ function fixImbaudMT(sem, stats) {
   const otro = objetivo === 'manana' ? 'tarde' : 'manana';
 
   for (const iso of sem.dias.slice(0, 5)) {
-    const c = this.cronograma[iso];
+    const c = estado.cronograma[iso];
     if (!c || c.holiday || c.closed) continue;
     if (c[objetivo] === 'Imbaud' && c[otro] && c[otro] !== 'Imbaud') {
       return {
@@ -196,13 +197,20 @@ function fixImbaudMT(sem, stats) {
   return null;
 }
 
-function detectarProblemas(sem) {
+/**
+ * Las reglas de ContacCenter sobre una semana.
+ *
+ * `estado` es { cronograma, vendedores }: datos, no el módulo. El módulo
+ * satisface esa forma, así que en la app se le pasa tal cual; para simular un
+ * cambio alcanza con { ...estado, cronograma: otroCronograma }.
+ */
+function detectarProblemas(estado, sem) {
   const issues = [];
   // Reglas relajadas donde hay feriado y en las semanas verificadas a mano.
-  if (this.tieneFeriado(sem)) return issues;
+  if (tieneFeriado(estado, sem)) return issues;
   if (CC_SEMANAS_FIJAS[sem.lunes]) return issues;
 
-  const stats = this.statsSemana(sem);
+  const stats = carga(estado, { dias: sem.dias });
   const tI = stats.Imbaud.total;
   const tO = stats.Ortiz.total;
   const tD = stats['De Santis'].total;
@@ -218,7 +226,7 @@ function detectarProblemas(sem) {
     issues.push({
       regla: 'A-imbaud-T', severidad: 'err',
       descripcion: `Imbaud debe tener 1 tarde (tiene ${stats.Imbaud.T}).`,
-      autoFix: fixImbaudMT.call(this, sem, stats),
+      autoFix: fixImbaudMT(estado, sem, stats),
     });
   }
   const imbaudManTot = stats.Imbaud.M + stats.Imbaud.S;
@@ -226,7 +234,7 @@ function detectarProblemas(sem) {
     issues.push({
       regla: 'A-imbaud-M', severidad: 'err',
       descripcion: `Imbaud debe tener 2 mañanas en la semana (tiene ${imbaudManTot}: ${stats.Imbaud.M} lun-vie + ${stats.Imbaud.S} sáb).`,
-      autoFix: fixImbaudMT.call(this, sem, stats),
+      autoFix: fixImbaudMT(estado, sem, stats),
     });
   }
 
@@ -253,7 +261,7 @@ function detectarProblemas(sem) {
 
   // Regla C — el sábado tiene cerrador.
   const sabIso = sem.dias.find((iso) => fromISO(iso).getDay() === 6);
-  const cSab = sabIso && this.cronograma[sabIso];
+  const cSab = sabIso && estado.cronograma[sabIso];
   if (cSab && !cSab.holiday && !cSab.manana) {
     issues.push({
       regla: 'C-sabado-vacio', severidad: 'err',
@@ -263,15 +271,15 @@ function detectarProblemas(sem) {
 
   // Regla D — quien cerró el sábado abre el lunes.
   const lunes = fromISO(sem.lunes);
-  const cAnt = this.cronograma[toISO(addDays(lunes, -2))];
+  const cAnt = estado.cronograma[toISO(addDays(lunes, -2))];
   if (cAnt && !cAnt.holiday && !cAnt.closed && cAnt.manana) {
     const cerrador = cAnt.manana;
     const primerIso = sem.dias.slice(0, 6).find((iso) => {
-      const c = this.cronograma[iso];
+      const c = estado.cronograma[iso];
       return c && !c.holiday && !c.closed;
     });
     if (primerIso) {
-      const cAct = this.cronograma[primerIso];
+      const cAct = estado.cronograma[primerIso];
       if (cAct.manana && cAct.manana !== cerrador) {
         const actual = cAct.manana;
         const swapValido = cAct.tarde === cerrador;

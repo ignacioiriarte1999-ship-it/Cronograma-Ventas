@@ -51,7 +51,7 @@ export async function revisar(mod, forzarTodo) {
     if (!forzarTodo && mod.revisiones[sem.lunes] === firma) { salteadas++; continue; }
     revisadas++;
 
-    const problemas = mod.detectarProblemas(sem, si);
+    const problemas = mod.detectarProblemas(sem);
     for (const p of problemas) fixes.push({ mod, sem, semIdx: si, problema: p });
 
     // Sólo se da por revisada la semana que quedó limpia. Antes se firmaba
@@ -186,7 +186,7 @@ export async function corregirAutomatico(mod) {
   // a otro sin que ninguno de los dos se enterara.
   const copia = {};
   for (const [iso, c] of Object.entries(mod.cronograma)) copia[iso] = { ...c };
-  const sim = { ...mod, cronograma: copia };
+  const sim = { cronograma: copia, vendedores: mod.vendedores };
 
   for (let iter = 0; iter < MAX; iter++) {
     stats.iters++;
@@ -198,9 +198,7 @@ export async function corregirAutomatico(mod) {
     const semanas = semanasDe(sim);
     const problemas = [];
     for (let si = 0; si < semanas.length; si++) {
-      // Las reglas leen el cronograma por `this`, así que hay que atarlas a
-      // la copia. Sólo leen: todo lo que escribe vive en `generar`.
-      for (const p of mod.detectarProblemas.call(sim, semanas[si], si)) problemas.push(p);
+      for (const p of mod.detectarProblemas(semanas[si], sim)) problemas.push(p);
     }
     if (problemas.length === 0) break;
 

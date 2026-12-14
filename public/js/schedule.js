@@ -11,7 +11,7 @@ import { avisar } from './push.js';
 import { esAdmin, getSession } from './auth.js';
 import { esqueletoSemestre, rangoDeFechas, domingoDe, feriadosDelRango } from './periodo.js';
 import { toISO, fromISO, addDays, hoyISO, DIAS_LARGOS } from './utils.js';
-import { carga, firma } from './consultas.js';
+import { carga, firma, tieneFeriado } from './consultas.js';
 import { definirVisibles } from './alias.js';
 
 const avisarError = (contexto, error) => {
@@ -82,7 +82,19 @@ export function crearModulo(config) {
     vendedores: config.vendedores,
     reglas: config.reglas,
     generar: config.generar,
-    detectarProblemas: config.detectarProblemas,
+    /**
+     * Los problemas que las reglas del punto de venta encuentran en una semana.
+     *
+     * Las reglas trabajan sobre datos —{ cronograma, vendedores }—, no sobre
+     * el módulo. Por defecto se les pasa éste, que ya tiene esa forma. Para
+     * preguntar "¿qué pasaría si...?" se les pasa otro estado, y el de verdad
+     * no se toca:
+     *
+     *     mod.detectarProblemas(sem, { cronograma: copia, vendedores: mod.vendedores })
+     */
+    detectarProblemas(sem, estado = this) {
+      return config.detectarProblemas(estado, sem);
+    },
 
     cronograma: {},
     feriados: {},
@@ -297,7 +309,7 @@ export function crearModulo(config) {
     },
 
     tieneFeriado(sem) {
-      return sem.dias.some((iso) => this.cronograma[iso]?.holiday);
+      return tieneFeriado(this, sem);
     },
 
     // --------------------------------------------------------

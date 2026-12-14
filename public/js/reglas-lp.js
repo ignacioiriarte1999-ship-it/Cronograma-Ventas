@@ -59,19 +59,26 @@ function generar(feriados = {}, desde, hasta, mediosDias = {}) {
   return cronograma;
 }
 
-function detectarProblemas(sem) {
+/**
+ * Las reglas de Laprida sobre una semana.
+ *
+ * `estado` es { cronograma, vendedores }: datos, no el módulo. El módulo
+ * satisface esa forma, así que en la app se le pasa tal cual; para simular un
+ * cambio alcanza con { ...estado, cronograma: otroCronograma }.
+ */
+function detectarProblemas(estado, sem) {
   const issues = [];
   const diasLab = sem.dias.slice(0, 6).filter((iso) => {
-    const c = this.cronograma[iso];
+    const c = estado.cronograma[iso];
     return c && !c.holiday && !c.closed;
   });
 
   const vacios = [];
   const cuenta = {};
-  for (const v of this.vendedores) cuenta[v] = 0;
+  for (const v of estado.vendedores) cuenta[v] = 0;
 
   for (const iso of diasLab) {
-    const c = this.cronograma[iso];
+    const c = estado.cronograma[iso];
     // Sábados y medios días se trabajan sólo a la mañana: su tarde no es un
     // slot vacío, es un turno que no existe.
     const soloManana = fromISO(iso).getDay() === 6 || c.medioDia;
@@ -102,9 +109,9 @@ function detectarProblemas(sem) {
 
   // Regla C — nombres del padrón (detecta typos tipo "Díaz" vs "Diaz").
   for (const iso of diasLab) {
-    const c = this.cronograma[iso];
+    const c = estado.cronograma[iso];
     for (const t of ['manana', 'tarde']) {
-      if (c[t] && !this.vendedores.includes(c[t])) {
+      if (c[t] && !estado.vendedores.includes(c[t])) {
         issues.push({
           regla: 'C-typo', severidad: 'err',
           descripcion: `El nombre "${c[t]}" en ${formatShort(fromISO(iso))} ${t === 'manana' ? 'mañana' : 'tarde'} no está en la lista de vendedores.`,

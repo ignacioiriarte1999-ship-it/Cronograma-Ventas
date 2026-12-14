@@ -104,6 +104,11 @@ export function carga({ cronograma, vendedores }, { dias } = {}) {
   return total;
 }
 
+/** ¿Hay algún feriado en la semana? Las reglas se relajan cuando lo hay. */
+export function tieneFeriado({ cronograma }, semana) {
+  return semana.dias.some((iso) => cronograma[iso]?.holiday);
+}
+
 /**
  * Una huella de texto de la semana, para comparar dos armados sin recorrerlos.
  * Un día que el cronograma no tiene no aporta nada, que no es lo mismo que un
