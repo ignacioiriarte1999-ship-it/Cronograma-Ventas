@@ -144,11 +144,20 @@ async function iniciarApp(sess) {
     alCambiarModulo(mod);
   }
 
-  await revisarHorizonte();
-  await refrescarPedidos();
-  suscribirPedidos(refrescarPedidos);
-  await refrescarAvisos();
-  invitarAPush(sess);
+  try {
+    await revisarHorizonte();
+    await refrescarPedidos();
+    suscribirPedidos(refrescarPedidos);
+    await refrescarAvisos();
+  } finally {
+    // En finally porque es lo último y lo menos importante, y justamente por
+    // eso lo primero que se pierde: iniciarApp se llama sin capturar errores,
+    // así que si algo de arriba falla —un corte de red al entrar— la
+    // excepción se propaga y la invitación no se ejecuta nunca. A esa persona
+    // se le ofrecía una sola vez, y se quedaría sin la oferta sin que nadie
+    // se entere.
+    invitarAPush(sess);
+  }
 }
 
 // ------------------------------------------------------------
