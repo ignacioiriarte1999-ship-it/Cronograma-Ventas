@@ -91,12 +91,34 @@ const textoBienvenida = () => ({
   cuerpo: 'Te vamos a avisar acá cuando te cambien un turno y cuando haya novedades de un pedido de intercambio.',
 });
 
-const textoTurno = (suyos: any[]) => ({
-  titulo: suyos.length === 1 ? 'Cambió tu turno' : `Cambiaron ${suyos.length} turnos tuyos`,
-  cuerpo: suyos
-    .map((c: any) => `${c.accion === 'quitado' ? 'Ya no trabajás el' : 'Entrás el'} ${describirTurno(c.fecha, c.turno)}`)
-    .join('. '),
-});
+/**
+ * Los dos valores que la app manda en cada cambio, nombrados.
+ *
+ * Antes el texto se elegía con `accion === 'quitado' ? A : B`, y eso quiere
+ * decir que cualquier otro valor —un typo, un campo que no llegó— se leía como
+ * "Entrás el": el aviso exactamente opuesto al que correspondía. No es
+ * hipotético. La vista previa de acá abajo mandó 'agregado' desde que se mudó
+ * del banco de pruebas que se borró, y nadie lo notó porque caía en el else y
+ * daba el texto correcto de casualidad.
+ */
+const ACCIONES: Record<string, string> = {
+  quitado: 'Ya no trabajás el',
+  asignado: 'Entrás el',
+};
+
+const textoTurno = (suyos: any[]) => {
+  // Un valor que no conocemos no genera línea: no sabemos si esa persona ganó
+  // o perdió el turno, y decirle lo contrario es peor que no decirle nada.
+  const lineas = suyos
+    .map((c: any) => (ACCIONES[c?.accion]
+      ? `${ACCIONES[c.accion]} ${describirTurno(c.fecha, c.turno)}`
+      : null))
+    .filter(Boolean);
+  return {
+    titulo: lineas.length === 1 ? 'Cambió tu turno' : `Cambiaron ${lineas.length} turnos tuyos`,
+    cuerpo: lineas.join('. '),
+  };
+};
 
 const textoPedidoNuevo = (quien: string, otro: string, p: any) => ({
   titulo: 'Nuevo pedido de intercambio',
@@ -130,12 +152,12 @@ function textoDePrueba(variante: string) {
   };
   switch (variante) {
     case 'turno':
-      return textoTurno([{ accion: 'agregado', fecha: dia(4), turno: 'manana' }]);
+      return textoTurno([{ accion: 'asignado', fecha: dia(4), turno: 'manana' }]);
     case 'turnos':
       return textoTurno([
-        { accion: 'agregado', fecha: dia(4), turno: 'manana' },
+        { accion: 'asignado', fecha: dia(4), turno: 'manana' },
         { accion: 'quitado', fecha: dia(6), turno: 'tarde' },
-        { accion: 'agregado', fecha: dia(9), turno: 'tarde' },
+        { accion: 'asignado', fecha: dia(9), turno: 'tarde' },
       ]);
     case 'pedido':
       return textoPedidoNuevo('Ortiz', 'De Santis', ejemplo);
@@ -336,8 +358,12 @@ Deno.serve(async (req) => {
       for (const [vendedorId, suyos] of porVendedor) {
         const destinos = await perfilesDeVendedor(admin, vendedorId, user.id);
         if (!destinos.length) continue;
+        const texto = textoTurno(suyos);
+        // Si no quedó nada que contar, mejor callarse que hacer sonar un
+        // teléfono con una notificación vacía.
+        if (!texto.cuerpo) continue;
         const r = await enviar(admin, destinos, {
-          ...textoTurno(suyos),
+          ...texto,
           link: '/',
           tag: `turno-${vendedorId}`,
         });
