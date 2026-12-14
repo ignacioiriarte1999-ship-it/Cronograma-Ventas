@@ -165,7 +165,19 @@ async function iniciarApp(sess) {
 // La marca lleva el id de la persona porque la computadora del local pasa de
 // mano en mano: si fuera una sola por dispositivo, al primero que lo cierre
 // le ahorraría la pregunta a todos los demás.
+//
+// El iPhone es la excepción: ahí no se puede activar sin agregar antes la app
+// a la pantalla de inicio, así que cerrar el cartel no es una respuesta, es
+// "todavía no pude". A ese se le vuelve a ofrecer, pero una vez por día: la
+// app se abre muchas veces y un cartel en cada ingreso, por algo que lleva
+// varios pasos, se vuelve insoportable.
 const marcaInvitacion = (uid) => `avisoPush:${uid}`;
+const marcaIOS = (uid) => `avisoPushIOS:${uid}`;
+const UN_DIA = 24 * 60 * 60 * 1000;
+
+// Qué se mostró la última vez, para saber al cerrar si fue una respuesta o
+// sólo unas instrucciones.
+let estadoInvitado = null;
 
 async function invitarAPush(sess) {
   if (!sess?.uid || localStorage.getItem(marcaInvitacion(sess.uid))) return;
@@ -183,6 +195,12 @@ async function invitarAPush(sess) {
   // navegador no sirve, o ya dijo que no y no vuelve a preguntar.
   if (estado !== 'inactivas' && estado !== 'ios_instalar') return;
 
+  if (estado === 'ios_instalar') {
+    const ultima = Number(localStorage.getItem(marcaIOS(sess.uid))) || 0;
+    if (Date.now() - ultima < UN_DIA) return;
+  }
+
+  estadoInvitado = estado;
   const cuerpo = $('modal-push-body');
   const si = $('modal-push-si');
   if (estado === 'ios_instalar') {
@@ -210,10 +228,23 @@ async function invitarAPush(sess) {
   $('modal-push').classList.add('open');
 }
 
-/** Cierra la invitación y deja la marca: no se vuelve a preguntar. */
+/**
+ * Cierra la invitación y anota que ya se preguntó.
+ *
+ * En iPhone se anota la fecha, no un "listo": todavía no pudo activarlas, así
+ * que mañana se le vuelve a ofrecer. En todo lo demás cerrar es una respuesta
+ * y no se vuelve a preguntar nunca.
+ */
 function cerrarInvitacion() {
   const sess = getSession();
-  if (sess?.uid) localStorage.setItem(marcaInvitacion(sess.uid), '1');
+  if (sess?.uid) {
+    if (estadoInvitado === 'ios_instalar') {
+      localStorage.setItem(marcaIOS(sess.uid), String(Date.now()));
+    } else {
+      localStorage.setItem(marcaInvitacion(sess.uid), '1');
+    }
+  }
+  estadoInvitado = null;
   $('modal-push').classList.remove('open');
 }
 
