@@ -65,8 +65,14 @@ export async function listarPedidos({ estado = null, limite = 50 } = {}) {
 }
 
 export async function contarPendientes() {
+  // Sin head:true, a propósito. Contra una tabla que no existe, PostgREST
+  // responde 204 con error en null y count en null: el fallo se pierde entero
+  // y faltaLaTabla no se entera nunca, así que la app concluye que la función
+  // está instalada y le muestra al admin una bandeja que no existe.
+  // Comprobado contra la base: pidiendo filas sale PGRST205 limpio, y
+  // count:'exact' sigue contando exacto igual.
   const { count, error } = await sb.from('intercambios')
-    .select('*', { count: 'exact', head: true }).eq('estado', 'pendiente');
+    .select('id', { count: 'exact' }).eq('estado', 'pendiente');
   if (error) { faltaLaTabla(error); return 0; }
   return count || 0;
 }

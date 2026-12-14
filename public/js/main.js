@@ -400,7 +400,11 @@ async function refrescarPedidos() {
       // escondía con cero, y eso dejaba al admin sin forma de entrar a la
       // bandeja: no podía revisar lo que ya había aprobado o rechazado, ni
       // enterarse de que la función existía. El número sí desaparece.
-      menuPedidos = { mostrar: estaInstalado(), n: await contarPendientes() };
+      // El conteo va antes y en su propia línea: es la consulta que descubre
+      // si la tabla está, y dentro del literal estaInstalado() se evaluaría
+      // primero, leyendo el flag de antes de preguntar.
+      const pendientes = await contarPendientes();
+      menuPedidos = { mostrar: estaInstalado(), n: pendientes };
     } else {
       const mios = await listarPedidos({ limite: 30 });
       // El vendedor ve la entrada para consultar el estado de lo que pidió, pero

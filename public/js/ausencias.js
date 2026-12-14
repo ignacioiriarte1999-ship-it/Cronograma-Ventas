@@ -9,11 +9,10 @@
 
 import { sb, traducirDb } from './db.js';
 import { esc, fromISO, formatShort } from './utils.js';
-import { turnosDe, carga, diasDeLaSemana } from './consultas.js';
+import { turnosDe, carga, diasDeLaSemana, TURNOS } from './consultas.js';
 import { abrir } from './modales.js';
 import { nom, texto } from './alias.js';
 
-const TURNOS = ['manana', 'tarde'];
 const ETIQUETA = { manana: 'mañana', tarde: 'tarde' };
 
 export const TIPOS = ['vacaciones', 'licencia', 'franco'];
