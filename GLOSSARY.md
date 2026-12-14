@@ -65,3 +65,11 @@ _Avoid_: cambio de turno, swap, permuta
 Lo que la app le notifica a un **vendedor**: que le cambiaron un **turno**, o
 que hay novedades de un **pedido de intercambio**.
 _Avoid_: notificación, alerta, push
+
+**Invitación**:
+El ofrecimiento, una sola vez por **vendedor**, de activar los **avisos** en
+ese dispositivo. Quien la rechaza queda sin **avisos** hasta que los active
+por su cuenta. En iPhone no se puede aceptar sin agregar antes la app a la
+pantalla de inicio, así que ahí cerrarla no es un rechazo y se vuelve a
+ofrecer al día siguiente.
+_Avoid_: prompt, cartel, popup, onboarding

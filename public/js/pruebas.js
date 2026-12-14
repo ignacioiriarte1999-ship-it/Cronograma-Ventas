@@ -17,6 +17,7 @@ import {
   abrir as abrirModal, cerrar as cerrarModal,
   cerrarTodos as cerrarTodosLosModales, abierto as modalAbierto,
 } from './modales.js';
+import { queOfrecer, anotarRespuesta, olvidarRespuesta, pasosIOS } from './invitacion.js';
 
 // ------------------------------------------------------------
 //  ARMAZÓN
@@ -505,6 +506,99 @@ prueba('modales: cerrar uno que no estaba abierto no hace nada', () => {
     igual(abrirModal('no-existe'), false, 'abrir uno que no existe tampoco');
     igual(modalAbierto(), null);
   } finally { limpiar(); }
+});
+
+// ------------------------------------------------------------
+//  A QUIÉN SE LE OFRECEN LAS NOTIFICACIONES
+// ------------------------------------------------------------
+// Hasta ahora esto sólo se podía ejercitar con un teléfono en la mano, que es
+// justo donde los errores no se ven: al que no había que molestar se lo
+// molesta, y al que dijo "ya voy" no se le vuelve a ofrecer nunca.
+
+const HORA = 60 * 60 * 1000;
+const DIA = 24 * HORA;
+let nQuien = 0;
+function unQuien() {
+  const uid = `prueba-${Date.now()}-${nQuien++}`;
+  olvidarRespuesta(uid);
+  return uid;
+}
+
+prueba('invitación: se le ofrece a quien puede activarlas y no se le ofreció', () => {
+  igual(queOfrecer(unQuien(), 'inactivas'), 'inactivas');
+});
+
+prueba('invitación: no se molesta a quien ya las tiene ni a quien no puede', () => {
+  for (const estado of ['activas', 'bloqueadas', 'sin_soporte', 'sin_config']) {
+    igual(queOfrecer(unQuien(), estado), null, `con estado ${estado}`);
+  }
+});
+
+prueba('invitación: sin sesión no se ofrece nada', () => {
+  igual(queOfrecer(null, 'inactivas'), null);
+  igual(queOfrecer(undefined, 'inactivas'), null);
+});
+
+prueba('invitación: a quien ya respondió no se le vuelve a preguntar nunca', () => {
+  const uid = unQuien();
+  igual(queOfrecer(uid, 'inactivas'), 'inactivas');
+  anotarRespuesta(uid, 'inactivas');
+  igual(queOfrecer(uid, 'inactivas'), null, 'dijo que no y se respeta');
+  const dentroDeUnAnio = Date.now() + 365 * DIA;
+  igual(queOfrecer(uid, 'inactivas', dentroDeUnAnio), null, 'ni dentro de un año');
+});
+
+prueba('invitación: en iPhone se vuelve a ofrecer, pero una vez por día', () => {
+  const uid = unQuien();
+  const ahora = Date.now();
+  igual(queOfrecer(uid, 'ios_instalar', ahora), 'ios_instalar', 'la primera vez');
+
+  anotarRespuesta(uid, 'ios_instalar', ahora);
+  igual(queOfrecer(uid, 'ios_instalar', ahora + HORA), null, 'una hora después no');
+  igual(queOfrecer(uid, 'ios_instalar', ahora + 23 * HORA), null, 'a las 23 horas tampoco');
+  igual(queOfrecer(uid, 'ios_instalar', ahora + DIA + 1), 'ios_instalar', 'al otro día sí');
+});
+
+prueba('invitación: cerrar el cartel de iPhone no es decir que no', () => {
+  const uid = unQuien();
+  const ahora = Date.now();
+  anotarRespuesta(uid, 'ios_instalar', ahora);
+  // Si esto fuera un "no", quien agrega la app a la pantalla de inicio al día
+  // siguiente se quedaría sin que nadie le ofrezca activarlas.
+  igual(queOfrecer(uid, 'inactivas', ahora + DIA + 1), 'inactivas');
+});
+
+prueba('invitación: quien ya dijo que no, tampoco en iPhone', () => {
+  const uid = unQuien();
+  anotarRespuesta(uid, 'inactivas');
+  igual(queOfrecer(uid, 'ios_instalar', Date.now() + 365 * DIA), null);
+});
+
+prueba('invitación: la respuesta es de cada persona, no de la computadora', () => {
+  // La del local pasa de mano en mano. Si la marca fuera una sola, el primero
+  // que cierre el cartel le ahorraría la pregunta a los otros quince.
+  const ana = unQuien();
+  const beto = unQuien();
+  anotarRespuesta(ana, 'inactivas');
+  igual(queOfrecer(ana, 'inactivas'), null, 'a Ana ya se le preguntó');
+  igual(queOfrecer(beto, 'inactivas'), 'inactivas', 'a Beto todavía no');
+});
+
+prueba('invitación: anotar sin sesión no ensucia el almacenamiento', () => {
+  const antes = localStorage.length;
+  anotarRespuesta(null, 'inactivas');
+  anotarRespuesta(undefined, 'ios_instalar');
+  igual(localStorage.length, antes);
+});
+
+prueba('invitación: los pasos de iPhone son los mismos, salvo el último', () => {
+  const delCartel = pasosIOS('Activalas en Configuración.');
+  const delPanel = pasosIOS('Volvé a esta pantalla.');
+  const items = (html) => [...html.matchAll(/<li>(.*?)<\/li>/gs)].map((m) => m[1]);
+  igual(items(delCartel).length, 3);
+  igual(items(delCartel).slice(0, 2), items(delPanel).slice(0, 2), 'los dos primeros');
+  igual(items(delCartel)[2], 'Activalas en Configuración.');
+  igual(items(delPanel)[2], 'Volvé a esta pantalla.');
 });
 
 // ------------------------------------------------------------

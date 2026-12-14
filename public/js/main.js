@@ -11,6 +11,7 @@ import { MIN_PASS, passInicial, PADRON } from './config.js';
 import { esc, fromISO, formatShort, formatLargo, hoyISO } from './utils.js';
 import { turnosDe } from './consultas.js';
 import { abrir, cerrar, cerrarTodos } from './modales.js';
+import { queOfrecer, anotarRespuesta, pasosIOS } from './invitacion.js';
 import { nom, texto } from './alias.js';
 import { getModulo, listaModulos } from './modules.js';
 import {
@@ -165,33 +166,11 @@ async function iniciarApp(sess) {
 // ------------------------------------------------------------
 //  INVITACIÓN A LAS NOTIFICACIONES
 // ------------------------------------------------------------
-// El permiso de notificaciones lo da cada persona en su propio teléfono: no
-// hay forma de activárselas desde el servidor, y el botón vive dentro de
-// Configuración, donde no entra nadie. Sin este empujón, la función existe
-// para los dieciséis y la usa uno.
-//
-// Se muestra una sola vez y no vuelve. Quien diga que no queda sin avisos,
-// que es el precio de no molestar; siempre le queda el botón de Configuración.
-//
-// La marca lleva el id de la persona porque la computadora del local pasa de
-// mano en mano: si fuera una sola por dispositivo, al primero que lo cierre
-// le ahorraría la pregunta a todos los demás.
-//
-// El iPhone es la excepción: ahí no se puede activar sin agregar antes la app
-// a la pantalla de inicio, así que cerrar el cartel no es una respuesta, es
-// "todavía no pude". A ese se le vuelve a ofrecer, pero una vez por día: la
-// app se abre muchas veces y un cartel en cada ingreso, por algo que lleva
-// varios pasos, se vuelve insoportable.
-const marcaInvitacion = (uid) => `avisoPush:${uid}`;
-const marcaIOS = (uid) => `avisoPushIOS:${uid}`;
-const UN_DIA = 24 * 60 * 60 * 1000;
-
-// Qué se mostró la última vez, para saber al cerrar si fue una respuesta o
-// sólo unas instrucciones.
-let estadoInvitado = null;
-
+// Acá está sólo el cartel: qué dice y cuándo se abre. A quién hay que
+// ofrecerle y cuándo volver a insistirle lo decide invitacion.js, que es
+// donde esa política se puede leer de corrido y ejercitar sin un teléfono.
 async function invitarAPush(sess) {
-  if (!sess?.uid || localStorage.getItem(marcaInvitacion(sess.uid))) return;
+  if (!sess?.uid) return;
 
   let estado;
   try {
@@ -202,27 +181,17 @@ async function invitarAPush(sess) {
     console.warn('No se pudo ofrecer las notificaciones:', e);
     return;
   }
-  // A quien ya las tiene no se le pregunta, y a quien no puede tampoco: el
-  // navegador no sirve, o ya dijo que no y no vuelve a preguntar.
-  if (estado !== 'inactivas' && estado !== 'ios_instalar') return;
 
-  if (estado === 'ios_instalar') {
-    const ultima = Number(localStorage.getItem(marcaIOS(sess.uid))) || 0;
-    if (Date.now() - ultima < UN_DIA) return;
-  }
+  const variante = queOfrecer(sess.uid, estado);
+  if (!variante) return;
 
-  estadoInvitado = estado;
   const cuerpo = $('modal-push-body');
   const si = $('modal-push-si');
-  if (estado === 'ios_instalar') {
+  if (variante === 'ios_instalar') {
     cuerpo.innerHTML = `<div class="mb-8">Cronogramas puede avisarte cuando te cambian un
       turno o se resuelve un pedido de intercambio, aunque tengas la app cerrada.</div>
       <div class="mb-8">En iPhone hace falta un paso previo:</div>
-      <ol class="mt-4 mb-4">
-        <li>Abrí esta página en <b>Safari</b>.</li>
-        <li>Tocá <b>Compartir</b> (el cuadrado con la flecha) y elegí <b>Agregar a inicio</b>.</li>
-        <li>Abrí Cronogramas desde el ícono nuevo y activalas en Configuración.</li>
-      </ol>`;
+      ${pasosIOS('Abrí Cronogramas desde el ícono nuevo y activalas en Configuración.')}`;
     si.innerHTML = '';
     // Acá no hay nada que rechazar: leyó unas instrucciones que tiene que
     // seguir en otro momento. "Ahora no" sonaría a que está diciendo que no.
@@ -236,28 +205,10 @@ async function invitarAPush(sess) {
     si.innerHTML = `<button class="btn-primary" data-accion="push-invitar-si">${icono('campana')}Sí, avisame</button>`;
     $('modal-push-no').textContent = 'Ahora no';
   }
-  abrir('modal-push', { alCerrar: anotarRespuestaPush });
-}
 
-/**
- * Anota que ya se preguntó. Lo corre la capa de modales cuando la invitación
- * se cierra, venga de donde venga: el botón, Escape, un clic en el fondo o
- * cualquier otro modal que se abra encima.
- *
- * En iPhone se anota la fecha, no un "listo": todavía no pudo activarlas, así
- * que mañana se le vuelve a ofrecer. En todo lo demás cerrar es una respuesta
- * y no se vuelve a preguntar nunca.
- */
-function anotarRespuestaPush() {
-  const sess = getSession();
-  if (sess?.uid) {
-    if (estadoInvitado === 'ios_instalar') {
-      localStorage.setItem(marcaIOS(sess.uid), String(Date.now()));
-    } else {
-      localStorage.setItem(marcaInvitacion(sess.uid), '1');
-    }
-  }
-  estadoInvitado = null;
+  // Qué variante se mostró queda en la clausura, no en una variable de módulo:
+  // así no hay forma de que al cerrarse se anote la respuesta de otra cosa.
+  abrir('modal-push', { alCerrar: () => anotarRespuesta(sess.uid, variante) });
 }
 
 const cerrarInvitacion = () => cerrar('modal-push');
@@ -943,11 +894,7 @@ async function pintarPush() {
   if (estado === 'ios_instalar') {
     caja.innerHTML = `En iPhone las notificaciones funcionan sólo con la app agregada a la
       pantalla de inicio:
-      <ol class="mt-4 mb-4">
-        <li>Abrí esta página en <b>Safari</b>.</li>
-        <li>Tocá <b>Compartir</b> (el cuadrado con la flecha) y elegí <b>Agregar a inicio</b>.</li>
-        <li>Abrí Cronogramas desde el ícono nuevo y volvé a esta pantalla.</li>
-      </ol>
+      ${pasosIOS('Abrí Cronogramas desde el ícono nuevo y volvé a esta pantalla.')}
       Hace falta iOS 16.4 o posterior.`;
     return;
   }
