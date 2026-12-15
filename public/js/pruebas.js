@@ -18,6 +18,7 @@ import {
   cerrarTodos as cerrarTodosLosModales, abierto as modalAbierto,
 } from './modales.js';
 import { queOfrecer, anotarRespuesta, olvidarRespuesta, pasosIOS } from './invitacion.js';
+import { tandasDeCambios, ACCION } from './push.js';
 
 // ------------------------------------------------------------
 //  ARMAZÓN
@@ -599,6 +600,73 @@ prueba('invitación: los pasos de iPhone son los mismos, salvo el último', () =
   igual(items(delCartel).slice(0, 2), items(delPanel).slice(0, 2), 'los dos primeros');
   igual(items(delCartel)[2], 'Activalas en Configuración.');
   igual(items(delPanel)[2], 'Volvé a esta pantalla.');
+});
+
+// ------------------------------------------------------------
+//  EL CONTRATO CON LA EDGE FUNCTION
+// ------------------------------------------------------------
+// El servidor corta la lista de cambios en 60 sin decirlo. Medido sobre un
+// año autocorregido: 7 de cada 40 corridas se pasan, la peor por 20 líneas.
+
+const unCambio = (quien, n) => ({
+  vendedorId: quien, fecha: `2027-03-${String((n % 28) + 1).padStart(2, '0')}`,
+  turno: n % 2 ? 'tarde' : 'manana', accion: n % 2 ? ACCION.QUITADO : ACCION.ASIGNADO,
+});
+const lote = (cuantos, personas) =>
+  Array.from({ length: cuantos }, (_, i) => unCambio(i % personas, i));
+
+prueba('avisos: una tanda chica va en una sola llamada', () => {
+  igual(tandasDeCambios(lote(10, 3)).length, 1);
+  igual(tandasDeCambios(lote(60, 5)).length, 1, 'justo en el tope, todavía una');
+});
+
+prueba('avisos: sin cambios no se llama a nadie', () => {
+  igual(tandasDeCambios([]), []);
+});
+
+prueba('avisos: pasado el tope se parte por persona, no en tandas de 60', () => {
+  // Partir en tandas de 60 haría que alguien aparezca en dos, y como el
+  // servidor manda un aviso por persona con tag turno-<id>, el segundo le
+  // reemplazaría el primero en el teléfono y perdería esas líneas.
+  const tandas = tandasDeCambios(lote(80, 4));
+  igual(tandas.length, 4, 'una por persona');
+  const personasDeCadaTanda = tandas.map((t) => [...new Set(t.map((c) => c.vendedorId))]);
+  igual(personasDeCadaTanda.every((p) => p.length === 1), true, 'cada tanda es de una sola persona');
+});
+
+prueba('avisos: nadie aparece en dos tandas', () => {
+  const tandas = tandasDeCambios(lote(200, 12));
+  const vistos = new Set();
+  let repetido = false;
+  for (const t of tandas) {
+    for (const quien of new Set(t.map((c) => c.vendedorId))) {
+      if (vistos.has(quien)) repetido = true;
+      vistos.add(quien);
+    }
+  }
+  igual(repetido, false);
+  igual(vistos.size, 12, 'y están los doce');
+});
+
+prueba('avisos: no se pierde ningún cambio al partir', () => {
+  for (const [cuantos, personas] of [[10, 3], [60, 5], [61, 5], [80, 4], [400, 16]]) {
+    const original = lote(cuantos, personas);
+    const juntos = tandasDeCambios(original).flat();
+    igual(juntos.length, original.length, `${cuantos} cambios entre ${personas}`);
+    igual(
+      JSON.stringify([...juntos].sort((a, b) => a.fecha.localeCompare(b.fecha) || a.turno.localeCompare(b.turno) || a.vendedorId - b.vendedorId)),
+      JSON.stringify([...original].sort((a, b) => a.fecha.localeCompare(b.fecha) || a.turno.localeCompare(b.turno) || a.vendedorId - b.vendedorId)),
+      'y son los mismos',
+    );
+  }
+});
+
+prueba('avisos: ninguna tanda pasa el tope salvo que una persona sola lo pase', () => {
+  for (const [cuantos, personas] of [[61, 5], [80, 4], [400, 16]]) {
+    const tandas = tandasDeCambios(lote(cuantos, personas));
+    const porPersona = Math.ceil(cuantos / personas);
+    igual(tandas.every((t) => t.length <= Math.max(60, porPersona)), true, `${cuantos}/${personas}`);
+  }
 });
 
 // ------------------------------------------------------------

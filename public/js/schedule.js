@@ -7,7 +7,7 @@
 // el semestre entero, así que dos admins editando a la vez ya no se pisan.
 
 import { sb, traducirDb } from './db.js';
-import { avisar } from './push.js';
+import { avisarCambioDeTurnos, ACCION } from './push.js';
 import { esAdmin, getSession } from './auth.js';
 import { esqueletoSemestre, rangoDeFechas, domingoDe, feriadosDelRango } from './periodo.js';
 import { toISO, fromISO, addDays, hoyISO, DIAS_LARGOS } from './utils.js';
@@ -378,13 +378,13 @@ export function crearModulo(config) {
         const previo = previos[i];
         if (previo === vendedor) return;
         if (previo && id(previo)) {
-          avisos.push({ vendedorId: id(previo), fecha: iso, turno, accion: 'quitado' });
+          avisos.push({ vendedorId: id(previo), fecha: iso, turno, accion: ACCION.QUITADO });
         }
         if (vendedor && id(vendedor)) {
-          avisos.push({ vendedorId: id(vendedor), fecha: iso, turno, accion: 'asignado' });
+          avisos.push({ vendedorId: id(vendedor), fecha: iso, turno, accion: ACCION.ASIGNADO });
         }
       });
-      if (avisos.length) avisar({ tipo: 'turno', cambios: avisos });
+      avisarCambioDeTurnos(avisos);
     },
 
     /**

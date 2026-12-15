@@ -7,7 +7,7 @@
 // a las semanas siguientes.
 
 import { sb, traducirDb } from './db.js';
-import { avisar } from './push.js';
+import { avisarPedidoNuevo, avisarPedidoResuelto } from './push.js';
 import { getSession, esAdmin } from './auth.js';
 import { getModulo } from './modules.js';
 import { fromISO, formatLargo, agruparPorSemanaDesde } from './utils.js';
@@ -112,7 +112,7 @@ export async function crearPedido({ puntoVenta, mio, suyo, vendedorSuyoId, motiv
     throw new Error(traducirDb(error));
   }
   // A los admins, que son quienes lo tienen que resolver.
-  if (creado?.id) avisar({ tipo: 'intercambio-nuevo', pedidoId: creado.id });
+  if (creado?.id) avisarPedidoNuevo(creado.id);
 }
 
 export async function cancelarPedido(id) {
@@ -202,7 +202,7 @@ export async function aprobarPedido(pedido, nota = null) {
   const { error } = await sb.from('intercambios')
     .update({ estado: 'aprobado', nota_admin: nota }).eq('id', pedido.id);
   if (error) throw new Error(traducirDb(error));
-  avisar({ tipo: 'intercambio-resuelto', pedidoId: pedido.id });
+  avisarPedidoResuelto(pedido.id);
 }
 
 export async function rechazarPedido(pedido, nota = null) {
@@ -210,5 +210,5 @@ export async function rechazarPedido(pedido, nota = null) {
   const { error } = await sb.from('intercambios')
     .update({ estado: 'rechazado', nota_admin: nota }).eq('id', pedido.id);
   if (error) throw new Error(traducirDb(error));
-  avisar({ tipo: 'intercambio-resuelto', pedidoId: pedido.id });
+  avisarPedidoResuelto(pedido.id);
 }

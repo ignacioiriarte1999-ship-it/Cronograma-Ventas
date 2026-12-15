@@ -141,8 +141,71 @@ export async function desactivar() {
 // ------------------------------------------------------------
 //  ENVÍO
 // ------------------------------------------------------------
+// La Edge Function corta la lista de cambios en 60 y no avisa que lo hizo: no
+// devuelve error, simplemente manda menos. Medido sobre un año de cronograma
+// autocorregido, 7 de cada 40 corridas se pasan, y la peor pierde 20 líneas.
+// Nadie se queda sin aviso —el servidor agrupa por persona y el corte cae
+// dentro de la lista de alguien que igual lo recibe—, pero sí hay quien ve
+// cinco turnos cambiados cuando le cambiaron ocho.
+const TOPE_CAMBIOS = 60;
+
+/** Lo que la app puede decir de un cambio. El servidor conoce estos dos. */
+export const ACCION = { QUITADO: 'quitado', ASIGNADO: 'asignado' };
+const VALIDAS = new Set(Object.values(ACCION));
+
+/**
+ * Parte una tanda en llamadas que el servidor no vaya a truncar.
+ *
+ * Por debajo del tope va entera, que es el caso de siempre. Por encima va una
+ * llamada por persona, y no tandas de 60: el servidor agrupa por vendedor y
+ * manda un aviso con tag `turno-<id>`, así que dos tandas que incluyan a la
+ * misma persona harían que su segundo aviso reemplace al primero en el
+ * teléfono. Partir por persona deja a cada uno con una llamada, un aviso y la
+ * lista completa.
+ *
+ * Exportada para poder probarla: es la decisión, no el envío.
+ */
+export function tandasDeCambios(cambios, tope = TOPE_CAMBIOS) {
+  if (cambios.length <= tope) return cambios.length ? [cambios] : [];
+  const porPersona = new Map();
+  for (const c of cambios) {
+    if (!porPersona.has(c.vendedorId)) porPersona.set(c.vendedorId, []);
+    porPersona.get(c.vendedorId).push(c);
+  }
+  return [...porPersona.values()];
+}
+
+/**
+ * Le avisa a cada persona qué turnos suyos cambiaron.
+ *
+ * Descarta lo que el servidor no sabría leer en vez de mandarlo: una acción
+ * que no conoce se le lee como "Entrás el", o sea el aviso opuesto.
+ */
+export function avisarCambioDeTurnos(cambios) {
+  const validos = (cambios || []).filter((c) =>
+    VALIDAS.has(c?.accion) && typeof c?.vendedorId === 'number' && c?.fecha && c?.turno);
+  if (validos.length !== (cambios || []).length) {
+    console.warn(`Avisos descartados por venir mal formados: ${(cambios || []).length - validos.length}`);
+  }
+  for (const tanda of tandasDeCambios(validos)) avisar({ tipo: 'turno', cambios: tanda });
+}
+
+/** Le avisa al compañero que alguien le pidió un intercambio. */
+export function avisarPedidoNuevo(pedidoId) {
+  avisar({ tipo: 'intercambio-nuevo', pedidoId });
+}
+
+/** Les avisa a los dos que el admin resolvió el pedido. */
+export function avisarPedidoResuelto(pedidoId) {
+  avisar({ tipo: 'intercambio-resuelto', pedidoId });
+}
+
 /**
  * Le pide a la Edge Function que mande un aviso.
+ *
+ * Privada a propósito: la forma del cuerpo la conocen los tres verbos de
+ * arriba y nadie más. Antes la conocía cada llamador, y un typo en `tipo`
+ * volvía como un console.warn y una notificación que no llegaba nunca.
  *
  * Nunca rompe lo que el usuario estaba haciendo: si el aviso falla, el cambio
  * de turno ya quedó guardado igual y lo único que se pierde es la
@@ -150,7 +213,7 @@ export async function desactivar() {
  *
  * El cuerpo lleva ids, no textos: el texto lo arma la función leyendo la base.
  */
-export function avisar(cuerpo) {
+function avisar(cuerpo) {
   sb.functions.invoke('notificar', { body: cuerpo })
     .then(({ data, error }) => {
       if (error || data?.error) console.warn('No se pudo avisar:', error || data.error);
