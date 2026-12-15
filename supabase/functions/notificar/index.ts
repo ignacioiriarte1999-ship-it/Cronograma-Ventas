@@ -106,6 +106,36 @@ const ACCIONES: Record<string, string> = {
   asignado: 'Entrás el',
 };
 
+/**
+ * Cuánto cuerpo entra en un aviso. armarPayload corta en seco a este número,
+ * así que el texto se arma para no llegar nunca ahí: cortado en seco quedaba
+ * a mitad de palabra, y una corrección grande lo alcanzaba casi siempre
+ * —medido sobre un año autocorregido, 57 de 60 avisos—.
+ */
+const TOPE_CUERPO = 400;
+
+/** Junta las líneas que entren y cierra diciendo cuántas quedaron afuera. */
+function juntarHastaElTope(lineas: string[]) {
+  if (!lineas.length) return '';
+  const completo = lineas.join('. ');
+  if (completo.length <= TOPE_CUERPO) return completo;
+
+  // Se reserva lugar para la coletilla antes de elegir cuántas entran, si no
+  // agregarla vuelve a pasarse del tope.
+  const coletilla = (n: number) => `… y ${n} más. Abrilos en la app.`;
+  const puestas: string[] = [];
+  for (const linea of lineas) {
+    const quedan = lineas.length - puestas.length - 1;
+    const tentativa = [...puestas, linea].join('. ') + (quedan ? coletilla(quedan) : '');
+    if (tentativa.length > TOPE_CUERPO) break;
+    puestas.push(linea);
+  }
+  // Si ni una sola línea entra con la coletilla, va la primera sola y cortada.
+  if (!puestas.length) return lineas[0].slice(0, TOPE_CUERPO);
+  const afuera = lineas.length - puestas.length;
+  return puestas.join('. ') + (afuera ? coletilla(afuera) : '');
+}
+
 const textoTurno = (suyos: any[]) => {
   // Un valor que no conocemos no genera línea: no sabemos si esa persona ganó
   // o perdió el turno, y decirle lo contrario es peor que no decirle nada.
@@ -113,10 +143,13 @@ const textoTurno = (suyos: any[]) => {
     .map((c: any) => (ACCIONES[c?.accion]
       ? `${ACCIONES[c.accion]} ${describirTurno(c.fecha, c.turno)}`
       : null))
-    .filter(Boolean);
+    .filter(Boolean) as string[];
   return {
+    // El título cuenta todas, no sólo las que entraron en el cuerpo: si a
+    // alguien le cambiaron treinta turnos, lo primero que tiene que saber es
+    // que fueron treinta.
     titulo: lineas.length === 1 ? 'Cambió tu turno' : `Cambiaron ${lineas.length} turnos tuyos`,
-    cuerpo: lineas.join('. '),
+    cuerpo: juntarHastaElTope(lineas),
   };
 };
 
@@ -354,6 +387,7 @@ Deno.serve(async (req) => {
         porVendedor.get(c.vendedorId)!.push(c);
       }
 
+      const arranque = Date.now();
       const total = { enviadas: 0, borradas: 0, fallidas: 0 };
       for (const [vendedorId, suyos] of porVendedor) {
         const destinos = await perfilesDeVendedor(admin, vendedorId, user.id);
@@ -365,7 +399,13 @@ Deno.serve(async (req) => {
         const r = await enviar(admin, destinos, {
           ...texto,
           link: '/',
-          tag: `turno-${vendedorId}`,
+          // El tag lleva el momento de la llamada, no sólo la persona. Con
+          // `turno-<id>` a secas, cambiarle un turno a alguien y treinta
+          // segundos después otro hacía que el segundo aviso reemplazara al
+          // primero en el teléfono, sin sonido: si no miró en el medio, del
+          // primero no se enteraba nunca. Dentro de una misma tanda se sigue
+          // agrupando por persona, que para eso está porVendedor.
+          tag: `turno-${vendedorId}-${arranque}`,
         });
         total.enviadas += r.enviadas; total.borradas += r.borradas; total.fallidas += r.fallidas;
       }
