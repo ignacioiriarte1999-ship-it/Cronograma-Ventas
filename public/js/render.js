@@ -11,6 +11,7 @@ import {
   DIAS_LARGOS, MESES_LARGOS,
 } from './utils.js';
 import { semanas as semanasDe, turnosDe, carga } from './consultas.js';
+import { etiquetaTitulo, letra, esManana } from './turno.js';
 
 const pad2 = (n) => String(n).padStart(2, '0');
 
@@ -505,7 +506,7 @@ export function renderMiHorario() {
     html += `<div class="mio-next">
       <div class="lbl">${esHoy ? 'Hoy trabajás' : 'Próximo turno'}</div>
       <div class="fecha">${formatLargo(d)}</div>
-      <div class="turno">${proximo.turno === 'manana' ? 'Mañana' : 'Tarde'} · ${esc(hor)}</div>
+      <div class="turno">${etiquetaTitulo(proximo.turno)} · ${esc(hor)}</div>
     </div>`;
   } else {
     html += '<div class="empty-state">No tenés turnos futuros programados en este período.</div>';
@@ -532,7 +533,7 @@ export function renderMiHorario() {
     for (const t of porMes[mesKey]) {
       const d = fromISO(t.iso);
       const cls = t.iso === hoy ? 'hoy' : (t.iso < hoy ? 'pasado' : '');
-      const esM = t.turno === 'manana';
+      const esM = esManana(t.turno);
       const hor = esM ? mod.reglas.horarioManana : mod.reglas.horarioTarde;
       // Sólo tiene sentido pedir cambio sobre un turno propio que no pasó.
       const futuro = t.iso >= hoy;
@@ -546,7 +547,7 @@ export function renderMiHorario() {
       }
       html += `<div class="mio-turno-row ${cls}${accion ? ' con-accion' : ''}">
         <div class="dia">${formatLargo(d)}</div>
-        <div><span class="turno-badge ${esM ? 'M' : 'T'}">${esM ? 'Mañana' : 'Tarde'}</span></div>
+        <div><span class="turno-badge ${letra(t.turno)}">${etiquetaTitulo(t.turno)}</span></div>
         <div class="horario">${esc(hor)}</div>
         ${accion}
       </div>`;

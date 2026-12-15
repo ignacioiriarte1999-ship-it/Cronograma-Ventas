@@ -8,6 +8,7 @@
 
 import { sb, traducirDb } from './db.js';
 import { avisarCambioDeTurnos, ACCION } from './push.js';
+import { TURNOS, etiquetaTitulo } from './turno.js';
 import { esAdmin, getSession } from './auth.js';
 import { esqueletoSemestre, rangoDeFechas, domingoDe, feriadosDelRango } from './periodo.js';
 import { toISO, fromISO, addDays, hoyISO, DIAS_LARGOS } from './utils.js';
@@ -482,7 +483,7 @@ export function crearModulo(config) {
 
       const filas = [];
       for (const [iso, c] of Object.entries(nuevo)) {
-        for (const turno of ['manana', 'tarde']) {
+        for (const turno of TURNOS) {
           const id = c[turno] && this._idPorNombre.get(c[turno]);
           if (id) filas.push({ punto_venta: this.id, fecha: iso, turno, vendedor_id: id });
         }
@@ -534,7 +535,7 @@ export function crearModulo(config) {
 
       const filas = [];
       for (const [iso, c] of Object.entries(celdas)) {
-        for (const turno of ['manana', 'tarde']) {
+        for (const turno of TURNOS) {
           const id = c[turno] && this._idPorNombre.get(c[turno]);
           if (id) filas.push({ punto_venta: this.id, fecha: iso, turno, vendedor_id: id });
         }
@@ -627,7 +628,7 @@ export function crearModulo(config) {
     //  EXPORTAR
     // --------------------------------------------------------
     exportarCSV() {
-      const rows = [['Fecha', 'Día', 'Mañana', 'Tarde', 'Nota']];
+      const rows = [['Fecha', 'Día', ...TURNOS.map(etiquetaTitulo), 'Nota']];
       for (const iso of Object.keys(this.cronograma).sort()) {
         const c = this.cronograma[iso];
         const dia = DIAS_LARGOS[fromISO(iso).getDay()];

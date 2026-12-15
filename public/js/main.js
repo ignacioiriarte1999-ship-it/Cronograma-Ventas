@@ -12,6 +12,7 @@ import { esc, fromISO, formatShort, formatLargo, hoyISO } from './utils.js';
 import { turnosDe } from './consultas.js';
 import { abrir, cerrar, cerrarTodos } from './modales.js';
 import { queOfrecer, anotarRespuesta, pasosIOS } from './invitacion.js';
+import { etiqueta } from './turno.js';
 import { nom, texto } from './alias.js';
 import { getModulo, listaModulos } from './modules.js';
 import {
@@ -436,7 +437,7 @@ function abrirPedirCambio(iso, turno) {
 
   $('cambio-body').innerHTML = `
     <div class="info-box">Vas a proponer que otra persona tome tu turno del
-      <b>${esc(formatLargo(fromISO(iso)))}</b> a la <b>${turno === 'manana' ? 'mañana' : 'tarde'}</b>,
+      <b>${esc(formatLargo(fromISO(iso)))}</b> a la <b>${etiqueta(turno)}</b>,
       y vos tomes uno suyo. El cambio se aplica sólo a esos dos turnos, y necesita la
       aprobación del administrador.</div>
 
@@ -1706,7 +1707,7 @@ function mostrarPrevioFeriados(mod, nuevos, fuente, etiqueta) {
           <div class="regla">${esc(formatShort(fromISO(f.iso)))} · ${esc(f.tipo)}</div>
           <div class="desc">${esc(f.motivo)}</div>
           ${pisa.length ? `<div class="diff"><span class="before">borra ${pisa
-            .map((p) => `${p.turno === 'manana' ? 'mañana' : 'tarde'}: ${esc(nom(p.vendedor))}`)
+            .map((p) => `${etiqueta(p.turno)}: ${esc(nom(p.vendedor))}`)
             .join(' · ')}</span></div>` : ''}
         </div>`;
       }).join('')}

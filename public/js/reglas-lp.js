@@ -18,6 +18,7 @@
 
 import { esqueletoSemestre, lunesDe } from './periodo.js';
 import { toISO, fromISO, addDays, formatShort, agruparPorSemanaDesde } from './utils.js';
+import { TURNOS, etiqueta } from './turno.js';
 
 export const LP_VENDS = ['Arevalo', 'De la Rosa', 'Diaz', 'Erazo', 'Juarez', 'Orellana',
   'Quiroga', 'Rios', 'Santillan', 'Soria', 'Valdez', 'Varas'];
@@ -82,7 +83,7 @@ function detectarProblemas(estado, sem) {
     // Sábados y medios días se trabajan sólo a la mañana: su tarde no es un
     // slot vacío, es un turno que no existe.
     const soloManana = fromISO(iso).getDay() === 6 || c.medioDia;
-    const turnos = soloManana ? ['manana'] : ['manana', 'tarde'];
+    const turnos = soloManana ? ['manana'] : TURNOS;
     for (const t of turnos) {
       if (c[t]) cuenta[c[t]] = (cuenta[c[t]] || 0) + 1;
       else vacios.push({ iso, turno: t });
@@ -110,11 +111,11 @@ function detectarProblemas(estado, sem) {
   // Regla C — nombres del padrón (detecta typos tipo "Díaz" vs "Diaz").
   for (const iso of diasLab) {
     const c = estado.cronograma[iso];
-    for (const t of ['manana', 'tarde']) {
+    for (const t of TURNOS) {
       if (c[t] && !estado.vendedores.includes(c[t])) {
         issues.push({
           regla: 'C-typo', severidad: 'err',
-          descripcion: `El nombre "${c[t]}" en ${formatShort(fromISO(iso))} ${t === 'manana' ? 'mañana' : 'tarde'} no está en la lista de vendedores.`,
+          descripcion: `El nombre "${c[t]}" en ${formatShort(fromISO(iso))} ${etiqueta(t)} no está en la lista de vendedores.`,
           autoFix: null,
         });
       }

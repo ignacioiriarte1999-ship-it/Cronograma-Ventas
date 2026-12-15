@@ -8,6 +8,7 @@
 
 import { sb, traducirDb } from './db.js';
 import { avisarPedidoNuevo, avisarPedidoResuelto } from './push.js';
+import { etiqueta } from './turno.js';
 import { getSession, esAdmin } from './auth.js';
 import { getModulo } from './modules.js';
 import { fromISO, formatLargo, agruparPorSemanaDesde } from './utils.js';
@@ -48,7 +49,7 @@ const normalizar = (r) => ({
 });
 
 export const describirTurno = (t) =>
-  `${formatLargo(fromISO(t.fecha))} · ${t.turno === 'manana' ? 'mañana' : 'tarde'}`;
+  `${formatLargo(fromISO(t.fecha))} · ${etiqueta(t.turno)}`;
 
 // ------------------------------------------------------------
 //  CONSULTAS

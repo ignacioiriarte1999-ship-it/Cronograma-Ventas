@@ -19,8 +19,8 @@
 // que eso es cierto, y es lo que lo vuelve verificable.
 
 import { toISO, fromISO, addDays, agruparPorSemanaDesde } from './utils.js';
+import { TURNOS } from './turno.js';
 
-export const TURNOS = ['manana', 'tarde'];
 
 const diasOrdenados = (cronograma) => Object.keys(cronograma).sort();
 

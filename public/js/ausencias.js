@@ -9,11 +9,11 @@
 
 import { sb, traducirDb } from './db.js';
 import { esc, fromISO, formatShort } from './utils.js';
-import { turnosDe, carga, diasDeLaSemana, TURNOS } from './consultas.js';
+import { turnosDe, carga, diasDeLaSemana } from './consultas.js';
+import { TURNOS, etiqueta } from './turno.js';
 import { abrir } from './modales.js';
 import { nom, texto } from './alias.js';
 
-const ETIQUETA = { manana: 'mañana', tarde: 'tarde' };
 
 export const TIPOS = ['vacaciones', 'licencia', 'franco'];
 
@@ -128,7 +128,7 @@ function pintar() {
     <div class="fix-list">
       ${pendientes.map((p, i) => `
         <div class="fix-item ${p.estado}">
-          <div class="regla">${esc(formatShort(fromISO(p.iso)))} · ${ETIQUETA[p.turno]}</div>
+          <div class="regla">${esc(formatShort(fromISO(p.iso)))} · ${etiqueta(p.turno)}</div>
           <div class="desc">
             <span class="before">${esc(nom(p.antes))}</span> →
             ${p.despues

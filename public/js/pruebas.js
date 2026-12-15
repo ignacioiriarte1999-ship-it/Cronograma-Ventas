@@ -19,6 +19,7 @@ import {
 } from './modales.js';
 import { queOfrecer, anotarRespuesta, olvidarRespuesta, pasosIOS } from './invitacion.js';
 import { tandasDeCambios, ACCION, ultimoEnvio, huboProblema } from './push.js';
+import { TURNOS, etiqueta, etiquetaTitulo, letra, esManana } from './turno.js';
 
 // ------------------------------------------------------------
 //  ARMAZÓN
@@ -693,6 +694,38 @@ prueba('avisos: ultimoEnvio no rompe si no hay nada o está corrupto', () => {
     if (antes === null) localStorage.removeItem('cronogramas-ultimo-envio');
     else localStorage.setItem('cronogramas-ultimo-envio', antes);
   }
+});
+
+// ------------------------------------------------------------
+//  EL VOCABULARIO DE TURNO
+// ------------------------------------------------------------
+
+prueba('turno: los dos turnos y su orden', () => {
+  igual(TURNOS, ['manana', 'tarde']);
+});
+
+prueba('turno: las tres formas de nombrarlo', () => {
+  igual([etiqueta('manana'), etiqueta('tarde')], ['mañana', 'tarde']);
+  igual([etiquetaTitulo('manana'), etiquetaTitulo('tarde')], ['Mañana', 'Tarde']);
+  igual([letra('manana'), letra('tarde')], ['M', 'T']);
+  igual([esManana('manana'), esManana('tarde')], [true, false]);
+});
+
+prueba('turno: uno que no existe se ve roto, no se ve mal', () => {
+  // El ternario que había antes devolvía "tarde" para cualquier cosa que no
+  // fuera "manana", así que una clave mal escrita daba la palabra equivocada
+  // con total seguridad. Es el mismo patrón que produjo el bug del servidor.
+  for (const basura of ['Manana', 'mañana', 'noche', '', null, undefined, 0]) {
+    igual(etiqueta(basura), '', `etiqueta(${JSON.stringify(basura)})`);
+    igual(etiquetaTitulo(basura), '', `etiquetaTitulo(${JSON.stringify(basura)})`);
+    igual(letra(basura), '', `letra(${JSON.stringify(basura)})`);
+  }
+});
+
+prueba('turno: la letra sirve de clase CSS', () => {
+  // render.js la usa en class="turno-badge ${letra(...)}", y styles.css tiene
+  // .turno-badge.M y .turno-badge.T.
+  igual(TURNOS.map(letra).every((l) => /^[A-Z]$/.test(l)), true);
 });
 
 // ------------------------------------------------------------

@@ -12,6 +12,7 @@
 // inamovibles puestos que un panel vacío.
 
 import { feriadosDeAnio } from './periodo.js';
+import { TURNOS } from './turno.js';
 
 const URL_API = (anio) => `https://api.argentinadatos.com/v1/feriados/${anio}`;
 
@@ -69,7 +70,7 @@ export function nuevosPara(mod, feriados) {
 export function turnosQuePisa(mod, iso) {
   const c = mod.cronograma[iso];
   if (!c || c.closed) return [];
-  return ['manana', 'tarde'].filter((t) => c[t]).map((t) => ({ turno: t, vendedor: c[t] }));
+  return TURNOS.filter((t) => c[t]).map((t) => ({ turno: t, vendedor: c[t] }));
 }
 
 /** Los años que toca el cronograma, más el siguiente al último. */
