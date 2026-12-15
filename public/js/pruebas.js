@@ -18,7 +18,7 @@ import {
   cerrarTodos as cerrarTodosLosModales, abierto as modalAbierto,
 } from './modales.js';
 import { queOfrecer, anotarRespuesta, olvidarRespuesta, pasosIOS } from './invitacion.js';
-import { tandasDeCambios, ACCION } from './push.js';
+import { tandasDeCambios, ACCION, ultimoEnvio, huboProblema } from './push.js';
 
 // ------------------------------------------------------------
 //  ARMAZÓN
@@ -666,6 +666,32 @@ prueba('avisos: ninguna tanda pasa el tope salvo que una persona sola lo pase', 
     const tandas = tandasDeCambios(lote(cuantos, personas));
     const porPersona = Math.ceil(cuantos / personas);
     igual(tandas.every((t) => t.length <= Math.max(60, porPersona)), true, `${cuantos}/${personas}`);
+  }
+});
+
+prueba('avisos: un envío limpio no le pone un cartel al admin', () => {
+  igual(huboProblema({ enviadas: 5, borradas: 1, fallidas: 0, descartados: 0, roto: false }), false);
+  igual(huboProblema({ enviadas: 0, borradas: 0, fallidas: 0, descartados: 0, roto: false }), false,
+    'nadie suscripto tampoco es un problema: es lo normal');
+  igual(huboProblema(null), false);
+});
+
+prueba('avisos: lo que sí hay que mirar', () => {
+  igual(huboProblema({ enviadas: 3, fallidas: 2, descartados: 0, roto: false }), true, 'rechazados');
+  igual(huboProblema({ enviadas: 0, fallidas: 0, descartados: 0, roto: true }), true, 'no se pudo contactar');
+  igual(huboProblema({ enviadas: 3, fallidas: 0, descartados: 1, roto: false }), true, 'datos incompletos');
+});
+
+prueba('avisos: ultimoEnvio no rompe si no hay nada o está corrupto', () => {
+  const antes = localStorage.getItem('cronogramas-ultimo-envio');
+  try {
+    localStorage.removeItem('cronogramas-ultimo-envio');
+    igual(ultimoEnvio(), null);
+    localStorage.setItem('cronogramas-ultimo-envio', '{esto no es json');
+    igual(ultimoEnvio(), null, 'un registro ilegible se ignora, no explota');
+  } finally {
+    if (antes === null) localStorage.removeItem('cronogramas-ultimo-envio');
+    else localStorage.setItem('cronogramas-ultimo-envio', antes);
   }
 });
 

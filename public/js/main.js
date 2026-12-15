@@ -31,6 +31,7 @@ import { listarAvisos, contarNoLeidos, marcarLeidos, hayHistorial } from './avis
 import { icono } from './iconos.js';
 import {
   estadoPush, activar as activarPush, desactivar as desactivarPush, probar as probarPush,
+  ultimoEnvio, huboProblema,
 } from './push.js';
 import {
   renderCronograma, renderMiHorario, elegirPeriodo, elegirVendedor, setPedidosPropios, irAHoy,
@@ -871,6 +872,33 @@ async function hacerCambioObligatorio() {
  * porque averiguar el estado implica preguntarle al service worker, y eso es
  * asincrónico: el modal ya tiene que estar abierto.
  */
+/**
+ * Qué pasó con el último aviso que mandó este dispositivo.
+ *
+ * Va sólo para admins porque es el único que puede hacer algo: un vendedor no
+ * manda avisos. Y se muestra sólo si hubo algo raro — si todo salió bien, un
+ * cartel verde permanente es ruido que se deja de leer.
+ */
+function resumenDeEnvios() {
+  const e = ultimoEnvio();
+  if (!esAdmin() || !huboProblema(e)) return '';
+
+  const cuando = new Date(e.cuando);
+  const hace = Math.round((Date.now() - e.cuando) / 60000);
+  const momento = hace < 60
+    ? (hace < 1 ? 'recién' : `hace ${hace} min`)
+    : cuando.toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+
+  const partes = [];
+  if (e.roto) partes.push('no se pudo contactar al servicio de avisos');
+  if (e.fallidas) partes.push(`${e.fallidas} ${e.fallidas === 1 ? 'aviso rechazado' : 'avisos rechazados'} por el teléfono`);
+  if (e.descartados) partes.push(`${e.descartados} con datos incompletos`);
+
+  return `<div class="form-msg error mb-8">Último envío (${momento}): ${partes.join(', ')}.
+    ${e.enviadas ? `Sí salieron ${e.enviadas}.` : 'No salió ninguno.'}
+    <div class="muted small">Los cambios de turno se guardaron igual; lo que falló es el aviso.</div></div>`;
+}
+
 async function pintarPush() {
   const caja = $('cfg-push');
   if (!caja) return;
@@ -893,10 +921,10 @@ async function pintarPush() {
     sin_soporte: 'Este navegador no puede mostrar notificaciones. En el celular usá Chrome (Android) o Safari (iPhone).',
     bloqueadas: 'Están bloqueadas para esta app. Para recibirlas, permitilas en los ajustes del navegador o del teléfono (Ajustes → Notificaciones) y volvé a esta pantalla.',
   };
-  if (PLANOS[estado]) { caja.textContent = PLANOS[estado]; return; }
+  if (PLANOS[estado]) { caja.innerHTML = resumenDeEnvios() + esc(PLANOS[estado]); return; }
 
   if (estado === 'ios_instalar') {
-    caja.innerHTML = `En iPhone las notificaciones funcionan sólo con la app agregada a la
+    caja.innerHTML = resumenDeEnvios() + `En iPhone las notificaciones funcionan sólo con la app agregada a la
       pantalla de inicio:
       ${pasosIOS('Abrí Cronogramas desde el ícono nuevo y volvé a esta pantalla.')}
       Hace falta iOS 16.4 o posterior.`;
@@ -904,7 +932,7 @@ async function pintarPush() {
   }
 
   if (estado === 'inactivas') {
-    caja.innerHTML = `<div class="mb-8">Te avisa cuando te cambian un turno o se resuelve un
+    caja.innerHTML = resumenDeEnvios() + `<div class="mb-8">Te avisa cuando te cambian un turno o se resuelve un
       pedido de intercambio, aunque tengas la app cerrada. El teléfono te va a pedir permiso.</div>
       <button class="btn-primary" data-accion="push-activar">${icono('campana')}Activar en este dispositivo</button>
       <div id="push-msg" class="form-msg"></div>`;
@@ -914,7 +942,7 @@ async function pintarPush() {
   // El selector de mensajes es sólo para admins. Un vendedor que se mandara
   // "Te aprobaron el intercambio" de prueba podría creer que le aprobaron uno
   // de verdad; su botón manda la bienvenida, que no se confunde con nada.
-  caja.innerHTML = `<div class="mb-8">Activas en este dispositivo. Para recibirlas también en
+  caja.innerHTML = resumenDeEnvios() + `<div class="mb-8">Activas en este dispositivo. Para recibirlas también en
     otro, entrá desde ahí y activalas ahí.</div>
     ${esAdmin() ? `
       <label class="muted small" for="push-variante">Probar cómo se ve cada aviso</label>

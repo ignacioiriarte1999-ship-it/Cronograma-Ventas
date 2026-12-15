@@ -184,20 +184,64 @@ export function tandasDeCambios(cambios, tope = TOPE_CAMBIOS) {
 export function avisarCambioDeTurnos(cambios) {
   const validos = (cambios || []).filter((c) =>
     VALIDAS.has(c?.accion) && typeof c?.vendedorId === 'number' && c?.fecha && c?.turno);
-  if (validos.length !== (cambios || []).length) {
-    console.warn(`Avisos descartados por venir mal formados: ${(cambios || []).length - validos.length}`);
-  }
-  for (const tanda of tandasDeCambios(validos)) avisar({ tipo: 'turno', cambios: tanda });
+  const descartados = (cambios || []).length - validos.length;
+  if (descartados) console.warn(`Avisos descartados por venir mal formados: ${descartados}`);
+
+  const tandas = tandasDeCambios(validos);
+  if (!tandas.length) return;
+  // Se juntan los resultados de todas las tandas en un solo registro: lo que
+  // el admin quiere saber es si "ese cambio" se avisó, no cuántas llamadas
+  // hicieron falta por dentro. Nadie espera esta promesa.
+  Promise.all(tandas.map((tanda) => avisar({ tipo: 'turno', cambios: tanda })))
+    .then((rs) => anotarEnvio(sumar(rs), descartados));
 }
 
 /** Le avisa al compañero que alguien le pidió un intercambio. */
 export function avisarPedidoNuevo(pedidoId) {
-  avisar({ tipo: 'intercambio-nuevo', pedidoId });
+  avisar({ tipo: 'intercambio-nuevo', pedidoId }).then((r) => anotarEnvio(r, 0));
 }
 
 /** Les avisa a los dos que el admin resolvió el pedido. */
 export function avisarPedidoResuelto(pedidoId) {
-  avisar({ tipo: 'intercambio-resuelto', pedidoId });
+  avisar({ tipo: 'intercambio-resuelto', pedidoId }).then((r) => anotarEnvio(r, 0));
+}
+
+// ------------------------------------------------------------
+//  QUÉ PASÓ CON EL ÚLTIMO AVISO
+// ------------------------------------------------------------
+// La función devuelve cuántos avisos salieron, cuántas suscripciones vencidas
+// borró y cuántos fallaron, y hasta ahora todo eso se tiraba: lo único que
+// quedaba era un console.warn que no mira nadie. Si los avisos dejaran de
+// funcionar del todo —la clave VAPID vencida, el servicio de Apple
+// rechazando— nadie se enteraba nunca, porque un aviso que no llega no se
+// reclama.
+//
+// Queda en el dispositivo del admin que hizo el cambio, que es quien puede
+// hacer algo al respecto, y se muestra en Configuración → Notificaciones.
+
+const MARCA_ENVIO = 'cronogramas-ultimo-envio';
+
+const sumar = (rs) => rs.reduce((a, r) => ({
+  enviadas: a.enviadas + (r.enviadas || 0),
+  borradas: a.borradas + (r.borradas || 0),
+  fallidas: a.fallidas + (r.fallidas || 0),
+  roto: a.roto || Boolean(r.roto),
+}), { enviadas: 0, borradas: 0, fallidas: 0, roto: false });
+
+function anotarEnvio(r, descartados) {
+  try {
+    localStorage.setItem(MARCA_ENVIO, JSON.stringify({ ...r, descartados, cuando: Date.now() }));
+  } catch { /* modo privado: perder el registro no es motivo para romper nada */ }
+}
+
+/** Lo último que se sabe de un envío, o null. Lo lee el panel. */
+export function ultimoEnvio() {
+  try { return JSON.parse(localStorage.getItem(MARCA_ENVIO) || 'null'); } catch { return null; }
+}
+
+/** ¿Hay algo que el admin debería mirar? */
+export function huboProblema(e = ultimoEnvio()) {
+  return Boolean(e) && (e.roto || e.fallidas > 0 || e.descartados > 0);
 }
 
 /**
@@ -213,12 +257,31 @@ export function avisarPedidoResuelto(pedidoId) {
  *
  * El cuerpo lleva ids, no textos: el texto lo arma la función leyendo la base.
  */
-function avisar(cuerpo) {
-  sb.functions.invoke('notificar', { body: cuerpo })
-    .then(({ data, error }) => {
-      if (error || data?.error) console.warn('No se pudo avisar:', error || data.error);
-    })
-    .catch((e) => console.warn('No se pudo avisar:', e));
+async function invocar(cuerpo) {
+  try {
+    const { data, error } = await sb.functions.invoke('notificar', { body: cuerpo });
+    if (error) return { falla: 'transporte', detalle: error };
+    if (data?.error) return { falla: 'servidor', detalle: data.error };
+    return { enviadas: 0, borradas: 0, fallidas: 0, ...data };
+  } catch (e) {
+    return { falla: 'transporte', detalle: e };
+  }
+}
+
+async function avisar(cuerpo) {
+  let r = await invocar(cuerpo);
+  if (r.falla === 'transporte') {
+    // Un corte de red o un arranque en frío de la función no deberían costar
+    // un aviso. Se reintenta una sola vez: insistir más sería porfiarle a algo
+    // que ya falló dos veces, y el cambio de turno ya quedó guardado igual.
+    await new Promise((listo) => setTimeout(listo, 1500));
+    r = await invocar(cuerpo);
+  }
+  if (r.falla) {
+    console.warn(`No se pudo avisar (${r.falla}):`, r.detalle);
+    return { enviadas: 0, borradas: 0, fallidas: 0, roto: true };
+  }
+  return r;
 }
 
 /** El botón "Enviar una prueba": acá sí interesa saber si llegó. */
